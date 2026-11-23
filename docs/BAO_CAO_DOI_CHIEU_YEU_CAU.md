@@ -1,459 +1,167 @@
-# BÁO CÁO ĐỐI CHIẾU KIẾN TRÚC VÀ YÊU CẦU ĐỒ ÁN RIDELITE
+# BÁO CÁO ĐỐI CHIẾU KIẾN TRÚC VÀ ĐÁNH GIÁ THIẾU SÓT ĐỒ ÁN RIDELITE
 
 > **Dự án**: RideLite - Nền tảng chia sẻ chuyến đi quy mô nhỏ (Microservices Architecture)  
 > **Môn học**: Kiến trúc Phần mềm (KTPM) - Đại học Sài Gòn (SGU)  
-> **Tài liệu đối chiếu**: [RideLite-KienTrucPhanMem.pdf](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/docs/RideLite-KienTrucPhanMem.pdf)  
-> **Nền tảng công nghệ**: .NET 10.0, C# 14, PostgreSQL, YARP API Gateway  
-> **Ngày lập báo cáo**: 16/11/2026 (Cập nhật sau khi hoàn thiện State Factory & Pricing Strategy/Factory)  
-> **Tình trạng kiểm thử**: **499 / 499 tests passed (100% Passed)** trên toàn bộ 9 Test Projects  
+> **Tài liệu căn cứ đối chiếu**: [RideLite-KienTrucPhanMem.pdf](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/docs/RideLite-KienTrucPhanMem.pdf) (11 trang)  
+> **Nền tảng công nghệ**: .NET 10.0, C# 14, PostgreSQL (PostGIS), YARP API Gateway, Docker Compose  
+> **Thời điểm cập nhật**: 23/11/2026 (Cập nhật sau khi hoàn thiện State Pattern Payment Lifecycle & Bước duyệt báo giá Quote confirmation)  
+> **Tình trạng kiểm thử hiện tại**: **536 / 536 tests passed (100% Passed)** trên 9 dự án xUnit  
 
 ---
 
 ## 1. TỔNG QUAN ĐÁNH GIÁ (EXECUTIVE SUMMARY)
 
-Sau các đợt tái cấu trúc và bổ sung gần nhất, hệ thống RideLite đã đạt được bước tiến lớn về tính tuân thủ mẫu thiết kế kiến trúc theo đúng đề bài môn học:
-- **State Pattern**: Đã triển khai đầy đủ 7 trạng thái chuyến đi với các quy tắc chuyển trạng thái chặt chẽ.
-- **Factory Pattern**: Đạt xuất sắc. Đã áp dụng ở hai tầng then chốt:
-  1. `TripStateFactory` trong **Trip Service** để quản lý khởi tạo và chuyển đổi trạng thái chuyến đi an toàn (kết hợp tối ưu Flyweight caching).
-  2. `PricingStrategyFactory` trong **MatchingPricing Service** để linh hoạt phân giải chiến lược tính giá theo phương thức yêu cầu.
-  3. Static Factory Methods trên các Aggregate Root / Entities trong toàn bộ Domain Layer.
-- **Strategy Pattern**: Đạt xuất sắc. Đã áp dụng cho nghiệp vụ tính giá chuyến đi (`IPricingStrategy`) với 3 chiến lược (`Regular`, `Surge`, `Discounted`) và công thức toán học chuẩn hóa từ tài liệu gốc.
-- **Clean Architecture & CQRS**: Phân tầng hoàn hảo từ Domain $\rightarrow$ Application $\rightarrow$ Infrastructure $\rightarrow$ Presentation $\rightarrow$ ApiHost.
-- **Polyglot Persistence**: Đạt theo điều kiện miễn giảm của đề bài (sử dụng 3 cơ sở dữ liệu PostgreSQL độc lập theo đúng nguyên tắc **Database-per-Service**).
-- **Kiểm thử tự động**: 100% các ca kiểm thử (499 tests) từ Unit Tests đến Integration Tests (WebApplicationFactory) đều vượt qua.
+Dự án **RideLite** đã đạt được nền tảng rất vững chắc về cấu trúc phần mềm, tuân thủ xuất sắc các nguyên lý thiết kế Clean Architecture, CQRS và các mẫu thiết kế GoF bắt buộc.
 
-### Bảng tổng kết mức độ đáp ứng
+Tuy nhiên, khi đối chiếu sát sao từng trang và từng mục trong tài liệu đặc tả môn học `RideLite-KienTrucPhanMem.pdf`, hệ thống vẫn còn một số khoảng trống (gaps) quan trọng cần bổ sung để hoàn tất chu trình vận hành khép kín (end-to-end), đặc biệt là khâu **giao tiếp liên dịch vụ**, **máy trạng thái liên kết thanh toán**, và **bảo mật tại API Gateway**.
 
-| Nhóm yêu cầu | Đề bài PDF | Hiện trạng Source Code | Đánh giá |
-| :--- | :--- | :--- | :---: |
-| **1. Phong cách Kiến trúc** | Microservices Architecture, Database-per-Service | 3 Services độc lập (`Trip`, `MatchingPricing`, `Payment`) + 1 API Gateway | <span style="color:green">**ĐẠT**</span> |
-| **2. Kiến trúc dịch vụ** | Clean Architecture (Domain, App, Infra, Presentation), CQRS | Tuân thủ 100% cho cả 3 Services; CQRS độc lập | <span style="color:green">**ĐẠT**</span> |
-| **3. State Pattern** | Quản lý vòng đời chuyến đi qua State Machine | 7 State classes, State Context trên Entity `Trip` | <span style="color:green">**ĐẠT**</span> |
-| **4. Factory Pattern** | Khởi tạo đối tượng/State tập trung | `TripStateFactory` (TripState) + `PricingStrategyFactory` (Pricing) + Entity factories | <span style="color:green">**ĐẠT XUẤT SẮC**</span> |
-| **5. Strategy Pattern** | Tính giá theo nhiều chiến lược linh hoạt | `IPricingStrategy` (Regular, Surge, Discounted) + `PriceFormula` | <span style="color:green">**ĐẠT XUẤT SẮC**</span> |
-| **6. Công thức tính giá** | $p = ((c_d \cdot d + c_t \cdot t) \cdot s + c_m) \cdot \eta \cdot (1 + T)$ | Đã cài đặt chuẩn xác trong `PriceFormula.cs` và 3 Strategy | <span style="color:green">**ĐẠT XUẤT SẮC**</span> |
-| **7. API Gateway** | YARP Gateway, Reverse Proxy, Route aggregation | Đã có `ApiGateway` sử dụng YARP; định tuyến đầy đủ `/api/*`, `/health`, và route theo từng service (`/trip/*`, `/matching/*`, `/payment/*`) | <span style="color:green">**ĐẠT**</span> |
-| **8. Cơ sở dữ liệu** | Polyglot (SQL Server, MongoDB, PostgreSQL) | 3 DB riêng (`ridelite_trip`, `ridelite_matching_pricing`, `ridelite_payment`) trên PostgreSQL | <span style="color:green">**ĐẠT (Ngoại lệ)**</span> |
-| **9. Giao tiếp liên dịch vụ** | Đồng bộ REST hoặc Bất đồng bộ Message Broker | Các service hiện đứng độc lập; chưa có lời gọi tự động từ Trip sang Matching/Payment | <span style="color:red">**CHƯA ĐẠT**</span> |
-| **10. Docker & DevOps** | Dockerfile từng service, `docker-compose.yml` | Đã có Dockerfile multi-stage cho từng service và `docker-compose.yml` khởi chạy đầy đủ hệ thống | <span style="color:green">**ĐẠT XUẤT SẮC**</span> |
-| **11. Kiểm thử** | Unit Tests, Integration Tests | 499 tests pass 100% (Domain, Application, Integration) | <span style="color:green">**ĐẠT XUẤT SẮC**</span> |
+### Lưu ý quan trọng từ tài liệu môn học (Trang 3 & 5 PDF):
+1. *"Trong bài tập lớn này chúng ta sẽ có **3 dịch vụ cốt lõi**. Chúng ta có thể chạy một luồng đơn giản; **message broker, Outbox và observability là phần mở rộng**."*
+2. *"Trong Bài tập lớn này, **chấp nhận sinh viên dùng cùng một loại CSDL nhưng tách schema/database theo service được xem là hợp lệ**."*
 
 ---
 
-## 2. MA TRẬN ĐỐI CHIẾU CHI TIẾT TỪNG MỤC THEO ĐỀ BÀI
+## 2. BẢNG MA TRẬN ĐỐI CHIẾU CHI TIẾT
 
-### Mục 1: Kiến trúc tổng thể & Phong cách Microservices
-- **Yêu cầu đề tài**:
-  - Hệ thống chia thành các microservices độc lập: `Trip Service`, `Matching & Pricing Service`, `Payment Service`.
-  - Mỗi dịch vụ sở hữu cơ sở dữ liệu riêng (Database-per-Service), không được chia sẻ bảng dữ liệu hoặc query chéo.
-- **Hiện trạng mã nguồn**:
-  - Thư mục [backend/src/Services](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services) gồm 3 service riêng biệt:
-    1. `Trip`: Quản lý vòng đời chuyến đi.
-    2. `MatchingPricing`: Quản lý tài xế, vị trí không gian (NetTopologySuite GIS), tính cước và ghép tài xế.
-    3. `Payment`: Quản lý phương thức thanh toán, giao dịch thanh toán và hoàn tiền.
-  - Mỗi service có `DbContext` riêng biệt, kết nối tới 3 database riêng (`ridelite_trip`, `ridelite_matching_pricing`, `ridelite_payment`).
-- **Kết luận**: **ĐẠT**.
-
----
-
-### Mục 2: Clean Architecture & CQRS
-- **Yêu cầu đề tài**:
-  - Tổ chức mã nguồn theo mô hình Clean Architecture / Onion Architecture:
-    - **Domain Layer**: Chứa Entities, Value Objects, Domain Events, Domain Exceptions, Interfaces. Không phụ thuộc vào thư viện ngoài hay DB.
-    - **Application Layer**: Chứa Use Cases (Commands, Queries, DTOs, Validators, Interfaces).
-    - **Infrastructure Layer**: Chứa DbContext, EF Core configurations, Repositories, External Services.
-    - **Presentation Layer / WebApi**: Chứa Controllers, Middlewares, Dependency Injection registration.
-  - Áp dụng CQRS (Command Query Responsibility Segregation) để tách biệt các thao tác đọc và ghi.
-- **Hiện trạng mã nguồn**:
-  - Cả 3 service đều tuân thủ cấu trúc 4 tầng hoàn hảo:
-    - `Trip.Domain`, `Trip.Application`, `Trip.Infrastructure`, `Trip.Presentation`, `Trip.ApiHost`
-    - `MatchingPricing.Domain`, `MatchingPricing.Application`, `MatchingPricing.Infrastructure`, `MatchingPricing.Presentation`, `MatchingPricing.ApiHost`
-    - `Payment.Domain`, `Payment.Application`, `Payment.Infrastructure`, `Payment.Presentation`, `Payment.ApiHost`
-  - Tách biệt rõ ràng Command (Create, Update, Cancel, Process) và Query (GetById, List, CalculatePrice).
-  - Sử dụng FluentValidation cho validation pipeline.
-- **Kết luận**: **ĐẠT XUẤT SẮC**.
+| STT | Nhóm yêu cầu trong PDF | Đặc tả trong tài liệu PDF | Hiện trạng trong Source Code | Đánh giá | Mức độ ưu tiên bổ sung |
+| :-: | :--- | :--- | :--- | :---: | :---: |
+| **1** | **Mô hình Kiến trúc tổng thể** | Microservices Architecture, tối đa 3 core services + API Gateway, Database-per-Service | 3 Services (`Trip`, `MatchingPricing`, `Payment`) + 1 `ApiGateway` (YARP) + 3 PostgreSQL độc lập | <span style="color:green">**ĐẠT**</span> | Đã hoàn thành |
+| **2** | **Cấu trúc mã nguồn dịch vụ** | Clean Architecture (Domain, Application, Infrastructure, Presentation), CQRS | Tuân thủ 100% cho cả 3 Services; phân tách rõ ràng Command/Query/Handler/DTO | <span style="color:green">**ĐẠT XUẤT SẮC**</span> | Đã hoàn thành |
+| **3** | **State Pattern (Vòng đời Trip)** | Quản lý state machine: Requested $\rightarrow$ DriverAccepted $\rightarrow$ EnRoute $\rightarrow$ PickedUp $\rightarrow$ DroppedOff $\rightarrow$ PaymentPending $\rightarrow$ Paid | Triển khai đầy đủ 10 trạng thái: `SEARCHING_DRIVER`, `DRIVER_ACCEPTED`, `DRIVER_ARRIVED`, `IN_PROGRESS`, `PAYMENT_PENDING`, `PAID`, `PAYMENT_FAILED`, `COMPLETED`, `CANCELLED`, `NO_DRIVER_FOUND` kèm State Pattern + Factory | <span style="color:green">**ĐẠT XUẤT SẮC**</span> | Đã hoàn thành |
+| **4** | **Strategy Pattern** | Tính giá linh hoạt theo nhiều chiến lược (Regular, Surge, Promo/Discount) | `IPricingStrategy` với 3 chiến lược: `Regular`, `Surge`, `Discounted` | <span style="color:green">**ĐẠT XUẤT SẮC**</span> | Đã hoàn thành |
+| **5** | **Công thức tính giá chuẩn** | $p = ((c_d \cdot d + c_t \cdot t) \cdot s + c_m) \cdot \eta \cdot (1 + T)$ | Đã cài đặt chuẩn xác 100% trong `PriceFormula.cs` và 3 Strategy | <span style="color:green">**ĐẠT XUẤT SẮC**</span> | Đã hoàn thành |
+| **6** | **Factory Pattern** | Khởi tạo đối tượng/State tập trung | `TripStateFactory` (Trip States) + `PricingStrategyFactory` (Pricing) + Static Entity Factories | <span style="color:green">**ĐẠT XUẤT SẮC**</span> | Đã hoàn thành |
+| **7** | **Giao tiếp liên dịch vụ (Inter-service)** | Trip gọi MatchingPricing (tính giá, tìm tài xế); Trip kích hoạt Payment (thu tiền khi xong cuốc) | Các dịch vụ chạy hoàn toàn biệt lập; Trip tự tính giá sơ sài, không gọi MatchingPricing hay Payment | <span style="color:red">**CHƯA ĐẠT**</span> | 🔴 **Rất cao (Cốt lõi)** |
+| **8** | **Cơ chế đề xuất tài xế ($k$ lần thử)** | Nếu tài xế từ chối và $\le k$ lần $\rightarrow$ tìm tài xế khác; nếu $> k$ lần $\rightarrow$ không thành công | Chỉ cập nhật Assignment thành Rejected, chưa có vòng lặp thử lại và đếm $k$ lần | <span style="color:red">**CHƯA ĐẠT**</span> | 🟡 **Trung bình** |
+| **9** | **Bước duyệt báo giá (Quote confirmation)** | Rider xem giá ước tính; Rider đồng ý $\rightarrow$ tìm tài xế, Rider từ chối $\rightarrow$ hủy | Trạng thái khởi tạo `REQUESTED`, API xem trước giá (`POST /trips/quote`), Rider đồng ý (`POST /trips/{id}/confirm-quote` $\rightarrow$ `SEARCHING_DRIVER`), Rider từ chối (`POST /trips/{id}/reject-quote` $\rightarrow$ `CANCELLED`) | <span style="color:green">**ĐẠT XUẤT SẮC**</span> | Đã hoàn thành |
+| **10** | **API Gateway (YARP)** | Định tuyến, xác thực JWT, rate-limit, aggregation | Đã định tuyến Reverse Proxy YARP; **chưa có** xác thực JWT, rate-limit và aggregation | <span style="color:orange">**ĐẠT MỘT PHẦN**</span> | 🟡 **Trung bình** |
+| **11** | **Cơ sở dữ liệu & Polyglot** | Đề xuất: SQL Server (Trip), MongoDB (Matching), PostgreSQL (Payment) | Dùng 3 CSDL PostgreSQL riêng biệt (`ridelite_trip`, `ridelite_matching_pricing`, `ridelite_payment`) | <span style="color:green">**ĐẠT (Ngoại lệ)**</span> | Hợp lệ theo ghi chú trang 5 |
+| **12** | **Nghiệp vụ Payment & Idempotency** | Xử lý thanh toán, sổ cái double-entry, hoàn tiền, idempotency key chống trừ tiền 2 lần | Có `LedgerEntry`, `PaymentMethod`, `Refund`, kiểm tra `IdempotencyKey` trong Payment | <span style="color:green">**ĐẠT**</span> | Đã hoàn thành |
+| **13** | **Message Broker (RabbitMQ)** | Truyền sự kiện bất đồng bộ qua MassTransit (`TripAccepted`, `RideCompleted`, `PaymentSettled`) | Chưa tích hợp RabbitMQ và MassTransit (PDF ghi nhận là phần mở rộng) | <span style="color:blue">**CHƯA CÓ (Mở rộng)**</span> | 🟢 **Thấp (Điểm thưởng)** |
+| **14** | **Transactional Outbox & Saga** | Đảm bảo tính nhất quán dữ liệu và sự kiện; xử lý hoàn tiền bồi thường phân tán | Chưa cài đặt Outbox Pattern và Saga điều phối | <span style="color:blue">**CHƯA CÓ (Mở rộng)**</span> | 🟢 **Thấp (Điểm thưởng)** |
+| **15** | **Khả năng quan sát (Observability)** | OpenTelemetry (log, metric, distributed trace), `CorrelationId` | Chưa tích hợp OpenTelemetry SDK | <span style="color:blue">**CHƯA CÓ (Mở rộng)**</span> | 🟢 **Thấp (Điểm thưởng)** |
+| **16** | **Container & DevOps** | Dockerfile từng service, `docker-compose.yml` khởi chạy 1 lệnh duy nhất | Có Dockerfile multi-stage cho 3 services + Gateway; `docker-compose.yml` tích hợp Postgres PostGIS & Mailpit | <span style="color:green">**ĐẠT XUẤT SẮC**</span> | Đã hoàn thành |
+| **17** | **Kiểm thử tự động** | Unit Tests, Integration Tests (xUnit + Moq) | 499 tests pass 100% (xUnit + WebApplicationFactory + SQLite in-memory) | <span style="color:green">**ĐẠT XUẤT SẮC**</span> | Đã hoàn thành |
+| **18** | **Ứng dụng Client (Presentation)** | Rider App (Mobile/Web), Driver App (Mobile) | Chưa có UI (chỉ có Postman Collections và Backend API) | <span style="color:blue">**CHƯA CÓ (Client UI)**</span> | Tùy yêu cầu môn học |
 
 ---
 
-### Mục 3: Mẫu thiết kế State Pattern (Trip Lifecycle)
-- **Yêu cầu đề tài**:
-  - Quản lý vòng đời chuyến đi thông qua State Machine:
-    $$\text{Draft/Requested} \rightarrow \text{Accepted} \rightarrow \text{Arrived} \rightarrow \text{InProgress} \rightarrow \text{Completed}$$
-    (hoặc chuyển sang `CancelledByRider` / `CancelledByDriver`).
-  - Mỗi trạng thái là một lớp kế thừa từ một lớp trừu tượng hoặc interface State.
-  - Ngăn ngừa chuyển đổi trạng thái không hợp lệ.
-- **Hiện trạng mã nguồn**:
-  - Đặt tại: [backend/src/Services/Trip/Trip.Domain/States/](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/Trip/Trip.Domain/States/)
-  - Base class: [TripState.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/Trip/Trip.Domain/States/TripState.cs)
-  - 7 trạng thái cụ thể:
-    1. `DraftTripState` (hoặc `SearchingDriverTripState` tương đương `Requested`)
-    2. `DriverAcceptedTripState`
-    3. `DriverArrivedTripState`
-    4. `InProgressTripState`
-    5. `CompletedTripState`
-    6. `CancelledByRiderTripState`
-    7. `CancelledByDriverTripState`
-  - Các phương thức hành vi: `Accept()`, `Arrive()`, `Start()`, `Complete()`, `CancelByRider()`, `CancelByDriver()`. Khi gọi sai trạng thái sẽ ném ra `InvalidStateTransitionException`.
-  - Entity [Trip.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/Trip/Trip.Domain/Entities/Trip.cs) đóng vai trò Context, ủy quyền toàn bộ chuyển đổi cho State hiện tại.
-- **Kết luận**: **ĐẠT**.
+## 3. PHÂN TÍCH CHI TIẾT CÁC ĐIỂM CÒN THIẾU
+
+### 3.1. Thiếu sót cốt lõi 1: Giao tiếp liên dịch vụ (Inter-service Communication)
+* **Vấn đề**:
+  Hiện tại, 3 dịch vụ `Trip`, `MatchingPricing`, và `Payment` hoạt động hoàn toàn độc lập như 3 ốc đảo. Người dùng phải dùng Postman để lần lượt gọi:
+  1. Tạo Rider $\rightarrow$ Tạo Trip ở `Trip Service`.
+  2. Sang `MatchingPricing Service` tự gọi tính giá, tự tạo tài xế, tự tạo Assignment gán tài xế.
+  3. Quay lại `Trip Service` gọi `driver-arrived`, `start`, `complete`.
+  4. Sang `Payment Service` tự gọi tạo `Payment` và `ProcessPayment`.
+* **Đối chiếu mã nguồn**:
+  - Tại [CreateTripHandler.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/Trip/Trip.Application/Features/Trip/Commands/CreateTrip/CreateTripHandler.cs), handler gọi `_pricingService.CalculateFareAsync(...)`.
+  - Nhưng triển khai [PricingService.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/Trip/Trip.Infrastructure/Services/Pricing/PricingService.cs) lại là một hàm tính khoảng cách Haversine cố định nội bộ, **hoàn toàn không gọi sang API tính giá chuẩn** của `MatchingPricing Service` (`/api/matching/pricing/calculate`).
+  - Tại [CompleteTripHandler.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/Trip/Trip.Application/Features/Trip/Commands/CompleteTrip/CompleteTripHandler.cs), khi hoàn thành chuyến đi chỉ cập nhật `Status = COMPLETED`, **không kích hoạt `Payment Service`** để trừ tiền hay tạo hóa đơn.
+
+### 3.2. Vòng đời chuyến đi và các trạng thái Thanh toán [ĐÃ HOÀN THÀNH ✅]
+* **Yêu cầu theo đề tài**:
+  Theo máy trạng thái trang 6 và Listing 6 trang 8 của PDF:
+  ```
+  Requested -> DriverAccepted -> EnRoute -> PickedUp -> DroppedOff -> PaymentPending -> Paid
+  (Nhánh kết thúc: Cancelled / Failed; Nhánh thanh toán lỗi: Thanh toán lỗi / chờ xử lý)
+  ```
+* **Hiện trạng sau khi hoàn thiện**:
+  - Đã mở rộng enum `TripStatus` bổ sung: `PAYMENT_PENDING` (chờ thanh toán), `PAID` (đã thanh toán thành công), và `PAYMENT_FAILED` (thanh toán lỗi, chờ xử lý/thử lại).
+  - Triển khai 3 lớp trạng thái mới: `PaymentPendingTripState`, `PaidTripState`, `PaymentFailedTripState` tích hợp trọn vẹn vào `TripStateFactory` (Flyweight singleton cache).
+  - Thêm các hành vi hợp lệ: `DropOff(trip)`, `MarkPaymentSuccessful(trip, paymentId)`, `MarkPaymentFailed(trip, reason)`, `RetryPayment(trip)`.
+  - Bổ sung các use cases và API endpoints tương ứng: `POST /trips/{id}/dropoff`, `POST /trips/{id}/mark-paid`, `POST /trips/{id}/payment-failed`, `POST /trips/{id}/retry-payment`.
+  - Sinh migration EF Core `AddTripPaymentLifecycleStates` và cập nhật script database Docker.
+  - Viết 22 bài Unit & Integration Tests mới, nâng tổng số test lên **521/521 tests pass 100%**.
+
+### 3.3. Bước duyệt báo giá chuyến đi (Quote confirmation) [ĐÃ HOÀN THÀNH ✅]
+* **Yêu cầu theo đề tài**:
+  Theo kịch bản đặt xe trong PDF (Trang 6 và Mục 4.1):
+  Rider gửi thông tin lộ trình để xem báo giá ước tính; khi hệ thống trả về giá, Rider có thể đồng ý để hệ thống bắt đầu tìm tài xế (`SEARCHING_DRIVER`) hoặc từ chối để hủy chuyến đi (`CANCELLED`).
+* **Hiện trạng sau khi hoàn thiện**:
+  - Bổ sung trạng thái `REQUESTED` vào `TripStatus` và thiết lập lớp trạng thái `RequestedTripState` trong State Pattern.
+  - Khi tạo chuyến đi qua `POST /trips`, cuốc xe khởi tạo ở trạng thái `REQUESTED` kèm thời gian hết hạn báo giá và giá ước tính.
+  - Endpoint `POST /trips/quote`: Cung cấp tính năng xem trước báo giá cho Rider mà không cần tạo cuốc trước.
+  - Endpoint `POST /trips/{id}/confirm-quote`: Rider xác nhận báo giá $\rightarrow$ Chuyển trạng thái sang `SEARCHING_DRIVER` và lưu audit `QuoteConfirmedAt`.
+  - Endpoint `POST /trips/{id}/reject-quote`: Rider từ chối báo giá $\rightarrow$ Chuyển trạng thái sang `CANCELLED` kèm lý do từ chối.
+  - Sinh migration EF Core `AddTripQuoteConfirmationLifecycle` và cập nhật cơ sở dữ liệu.
+  - Bổ sung bộ kiểm thử Unit & Integration Tests toàn diện, nâng tổng số test lên **536/536 tests pass 100%**.
+
+### 3.4. Thiếu sót 3: Logic thử lại gán tài xế tối đa $k$ lần
+* **Vấn đề**:
+  Tài liệu PDF nêu rõ kịch bản: Khi đề xuất cho tài xế, nếu tài xế từ chối và chưa quá $k$ lần thử $\rightarrow$ quay lại tìm tài xế khác; nếu vượt quá $k$ lần $\rightarrow$ chuyến đi chuyển sang trạng thái không thành công (`NO_DRIVER_FOUND`).
+* **Đối chiếu mã nguồn**:
+  - [RejectAssignmentHandler.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/MatchingPricing/MatchingPricing.Application/Features/Assignment/Commands/RejectAssignment/RejectAssignmentHandler.cs) chỉ đơn thuần đánh dấu `Assignment.Status = REJECTED`.
+  - Chưa có bộ đếm số lần từ chối của Trip và logic tự động kích hoạt tìm kiếm tài xế kế tiếp hoặc đóng chuyến đi khi chạm ngưỡng $k$.
+
+### 3.5. Thiếu sót 4: Tính năng Bảo mật & Rate Limiting tại API Gateway
+* **Vấn đề**:
+  Mục 3.1 & 3.2 của PDF quy định API Gateway phải đảm nhận: **Định tuyến (Routing)**, **Xác thực (JWT)**, **Rate Limiting**, và **Aggregation**.
+* **Đối chiếu mã nguồn**:
+  - `ApiGateway/Program.cs` hiện tại chỉ có `AddReverseProxy()`.
+  - Chưa có cấu hình `Authentication` với JWT Bearer.
+  - Chưa có middleware Rate Limiter (`AddRateLimiter`).
+  - Chưa chuyển tiếp context định danh người dùng (`X-User-Id`, `X-User-Role`) từ Gateway vào các service downstream.
+
+### 3.6. Thiếu sót 5: Phần mở rộng (RabbitMQ, Outbox, OpenTelemetry)
+* **Message Broker (RabbitMQ qua MassTransit)**: Hiện chưa được cài đặt. Hệ thống chưa thể phát các sự kiện bất đồng bộ như `TripAcceptedIntegrationEvent`, `RideCompletedIntegrationEvent`, `PaymentSettledIntegrationEvent`.
+* **Transactional Outbox**: Chưa có bảng `OutboxMessages` để đảm bảo lưu dữ liệu và phát sự kiện trong cùng 1 transaction ACID.
+* **OpenTelemetry Tracing**: Chưa có thư viện theo dõi phân tán và chưa truyền `X-Correlation-Id` giữa các lời gọi HTTP.
+
+### 3.7. Thiếu sót 6: Tầng Client UI (Presentation)
+* Tài liệu vẽ sơ đồ gồm `Rider App (Mobile/Web)` và `Driver App (Mobile)`. Hiện tại dự án chỉ có Backend API được kiểm thử thông qua 9 dự án Unit/Integration Test và Postman Collections. Nếu giảng viên yêu cầu có giao diện người dùng trực quan thì dự án chưa có.
 
 ---
 
-### Mục 4: Mẫu thiết kế Factory Pattern
-- **Yêu cầu đề tài**:
-  - Sử dụng Factory Pattern để đóng gói việc tạo đối tượng phức tạp, tránh khởi tạo trực tiếp bằng toán tử `new` rải rác trong mã nguồn, đảm bảo tính đóng gói và mở rộng (Open-Closed Principle).
-- **Hiện trạng mã nguồn**:
-  1. **TripStateFactory** (Mới triển khai):
-     - Interface: [ITripStateFactory.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/Trip/Trip.Domain/States/ITripStateFactory.cs)
-     - Triển khai: [TripStateFactory.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/Trip/Trip.Domain/States/TripStateFactory.cs)
-     - Khởi tạo State từ enum `TripStatus` hoặc instance cụ thể. Kết hợp Flyweight singleton cache để tối ưu hiệu năng bộ nhớ.
-     - Được tiêm và tích hợp trực tiếp vào `Trip.cs` và các State con khi chuyển đổi trạng thái (`factory.CreateState(...)`).
-     - Đã có 17 bài Unit Tests trong [TripStateFactoryTests.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/tests/Trip.Domain.Tests/TripStateFactoryTests.cs).
-  2. **PricingStrategyFactory** (Mới triển khai):
-     - Interface: [IPricingStrategyFactory.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/MatchingPricing/MatchingPricing.Application/Abstractions/Pricing/IPricingStrategyFactory.cs)
-     - Triển khai: [PricingStrategyFactory.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/MatchingPricing/MatchingPricing.Application/Features/Pricing/Factory/PricingStrategyFactory.cs)
-     - Phân giải động chiến lược tính giá tương ứng (`CalculateRegularPriceStrategy`, `CalculateSurgePriceStrategy`, `CalculateDiscountedPriceStrategy`) từ `PricingMethod`.
-  3. **Static Factory Methods**:
-     - `Payment.Create(...)`
-     - `PaymentMethod.Create(...)`
-     - `Trip.Create(...)`
-- **Kết luận**: **ĐẠT XUẤT SẮC** (áp dụng đúng cả GoF Factory và Domain Factory).
+## 4. LỘ TRÌNH ĐỀ XUẤT NÂNG CẤP (ACTIONABLE ROADMAP)
 
----
-
-### Mục 5: Mẫu thiết kế Strategy Pattern & Công thức tính giá
-- **Yêu cầu đề tài**:
-  - Áp dụng Strategy Pattern để tính giá cước linh hoạt theo từng tình huống: giá tiêu chuẩn, giá giờ cao điểm (surge pricing), giá khuyến mãi (discount/voucher).
-  - Cài đặt công thức tính giá theo yêu cầu tài liệu:
-    $$p = ((c_d \cdot d + c_t \cdot t) \cdot s + c_m) \cdot \eta \cdot (1 + T)$$
-    Trong đó:
-    - $c_d$: Đơn giá theo khoảng cách (VND/km)
-    - $d$: Khoảng cách di chuyển (km)
-    - $c_t$: Đơn giá theo thời gian (VND/phút)
-    - $t$: Thời gian ước tính (phút)
-    - $s$: Hệ số nhân cao điểm (surge multiplier)
-    - $c_m$: Cước tối thiểu (base/minimum fare)
-    - $\eta$: Hệ số loại phương tiện (vehicle type factor: 1.0 xe máy, 1.4 xe 4 chỗ, 1.8 xe 7 chỗ)
-    - $T$: Thuế suất VAT (ví dụ: 0.1 cho 10% VAT)
-- **Hiện trạng mã nguồn**:
-  - **Mô hình Domain**:
-    - [PriceFormula.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/MatchingPricing/MatchingPricing.Domain/Pricing/PriceFormula.cs): Hiện thực hóa chính xác 100% công thức toán học nêu trên.
-    - [PricingMethod.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/MatchingPricing/MatchingPricing.Domain/Enumerators/PricingMethod.cs): Enum `Regular`, `Surge`, `Discounted`.
-  - **Các Strategy cụ thể**:
-    - [CalculateRegularPriceStrategy.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/MatchingPricing/MatchingPricing.Application/Features/Pricing/Strategies/CalculateRegularPriceStrategy.cs): Áp dụng công thức với $s = 1.0$.
-    - [CalculateSurgePriceStrategy.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/MatchingPricing/MatchingPricing.Application/Features/Pricing/Strategies/CalculateSurgePriceStrategy.cs): Tự động xác định hệ số nhân cao điểm $s \ge 1.0$ (dựa trên tỷ lệ cung cầu hoặc truyền vào) trước khi tính.
-    - [CalculateDiscountedPriceStrategy.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/MatchingPricing/MatchingPricing.Application/Features/Pricing/Strategies/CalculateDiscountedPriceStrategy.cs): Áp dụng mã khuyến mãi (theo % hoặc số tiền cố định) kèm giới hạn giảm tối đa.
-  - **Dịch vụ & Endpoint**:
-    - [PricingService.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/MatchingPricing/MatchingPricing.Application/Features/Pricing/Services/PricingService.cs): Điều phối việc gọi Factory $\rightarrow$ Strategy.
-    - Endpoint `POST /api/matching/pricing/calculate` trong [PricingController.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/MatchingPricing/MatchingPricing.Presentation/Controllers/PricingController.cs).
-  - **Kiểm thử**: Đầy đủ Unit Tests (`PricingFormulaTests`, `PricingStrategyTests`) và Integration Tests (`PricingControllerTests`).
-- **Kết luận**: **ĐẠT XUẤT SẮC**.
-
----
-
-### Mục 6: Nghiệp vụ Payment Service
-- **Yêu cầu đề tài**:
-  - Hỗ trợ các phương thức thanh toán: Thẻ tín dụng (Credit Card), Ví điện tử (E-Wallet), Tiền mặt (Cash).
-  - Xử lý giao dịch thanh toán khi chuyến đi hoàn thành: Tạo giao dịch (`Authorize` / `Capture` / `Pay`), kiểm tra số dư/hạn mức, cập nhật trạng thái thanh toán (`Pending`, `Completed`, `Failed`).
-  - Nghiệp vụ hoàn tiền (Refund) khi chuyến đi bị hủy hợp lệ.
-- **Hiện trạng mã nguồn**:
-  - Entities: `Payment`, `PaymentMethod`, `Transaction`.
-  - Hỗ trợ đầy đủ các phương thức thanh toán và trạng thái.
-  - Commands & Handlers: `ProcessPaymentCommand`, `RefundPaymentCommand`, `AddPaymentMethodCommand`.
-  - Endpoint REST API đầy đủ trong `PaymentController`.
-- **Kết luận**: **ĐẠT**.
-
----
-
-### Mục 7: Cơ sở dữ liệu & Polyglot Persistence
-- **Yêu cầu đề tài**:
-  - Ban đầu: Khuyến khích Polyglot Persistence:
-    - Trip: SQL Server (quan hệ ACID).
-    - Matching & Pricing: MongoDB (dữ liệu vị trí địa lý, tìm kiếm linh hoạt).
-    - Payment: PostgreSQL (quan hệ ACID, chuẩn tài chính).
-  - *Quy định nới lỏng*: Được phép sử dụng chung một hệ quản trị CSDL (ví dụ PostgreSQL) nhưng **bắt buộc phải tách thành các database riêng biệt** theo mô hình Database-per-Service.
-- **Hiện trạng mã nguồn**:
-  - Triển khai 3 database riêng biệt trên PostgreSQL:
-    1. `ridelite_trip`
-    2. `ridelite_matching_pricing` (kết hợp extension không gian `NetTopologySuite` / `PostGIS`)
-    3. `ridelite_payment`
-  - Các service hoàn toàn không chia sẻ kết nối, không foreign-key liên database, không query chéo.
-- **Kết luận**: **ĐẠT** (đáp ứng đúng tiêu chuẩn miễn giảm cho phép).
-
----
-
-### Mục 8: API Gateway & Định tuyến YARP
-- **Yêu cầu đề tài**:
-  - Sử dụng API Gateway làm Single Entry Point cho toàn bộ hệ thống client (Mobile/Web).
-  - Định tuyến các request `/api/trip/*` $\rightarrow$ Trip Service, `/api/matching/*` $\rightarrow$ MatchingPricing Service, `/api/payment/*` $\rightarrow$ Payment Service.
-- **Hiện trạng mã nguồn**:
-  - Đã có dự án [ApiGateway](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Gateway/ApiGateway) sử dụng YARP (Reverse Proxy).
-  - Cấu hình tiền tố tự động phong cách Java (`GlobalRoutePrefixConvention`) được cấu hình tập trung trong `appsettings.json` của mỗi service (`RoutePrefix`), các Controller chỉ cần khai báo ngắn gọn tên tài nguyên (`[Route("trips")]`, `[Route("drivers")]`, `[Route("payments")]`).
-  - Cấu hình [appsettings.json](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Gateway/ApiGateway/appsettings.json) tại API Gateway định tuyến trong suốt và chuẩn xác:
-    - `/api/trip/{**catch-all}` $\rightarrow$ Trip Service (`http://localhost:5001`).
-    - `/api/matching/{**catch-all}` $\rightarrow$ MatchingPricing Service (`http://localhost:5002`).
-    - `/api/payment/{**catch-all}` $\rightarrow$ Payment Service (`http://localhost:5003`).
-    - Hỗ trợ định tuyến tương thích ngược theo tiền tố ngắn (`/trip/*`, `/matching/*`, `/payment/*`).
-    - Chuẩn hóa toàn bộ endpoint Health Check (`/health` và `/api/{service}/health`).
-- **Kết luận**: <span style="color:green">**ĐẠT**</span>.
-
----
-
-### Mục 9: Giao tiếp liên dịch vụ (Inter-service Communication)
-- **Yêu cầu đề tài**:
-  - Phối hợp giữa các dịch vụ để hoàn tất chu trình chuyến đi:
-    1. Khi Rider yêu cầu chuyến đi (`CreateTrip`), Trip Service cần liên hệ MatchingPricing Service để lấy báo giá và tìm tài xế gần nhất.
-    2. Khi chuyến đi hoàn thành (`CompleteTrip`), Trip Service cần kích hoạt Payment Service để thu tiền chuyến đi.
-  - Có thể thực hiện qua REST API (Đồng bộ) hoặc Message Broker như RabbitMQ (Bất đồng bộ).
-- **Hiện trạng mã nguồn**:
-  - Hiện tại, cả 3 microservices đang chạy hoàn toàn biệt lập. Chưa có HttpClient (hoặc Refit/gRPC) và chưa có Message Broker (RabbitMQ) để kết nối chuỗi nghiệp vụ xuyên suốt.
-- **Kết luận**: **CHƯA ĐẠT** (Cần bổ sung giao tiếp liên dịch vụ).
-
----
-
-### Mục 10: Container hóa & DevOps (Docker / Compose)
-- **Yêu cầu đề tài**:
-  - Có `Dockerfile` cho từng microservice và API Gateway.
-  - Có file `docker-compose.yml` ở thư mục gốc để khởi chạy toàn bộ hệ thống (PostgreSQL databases, 3 Microservices, API Gateway) chỉ bằng một lệnh duy nhất: `docker-compose up -d`.
-- **Hiện trạng mã nguồn**:
-  - Đã có `Dockerfile` đa tầng (multi-stage build) tối ưu cho từng microservice (`Trip`, `MatchingPricing`, `Payment`) và `ApiGateway`.
-  - Đã có `docker-compose.yml` tích hợp đầy đủ:
-    - PostgreSQL container với PostGIS (`postgis/postgis:17-3.5`).
-    - Khởi tạo tự động 3 database (`ridelite_trip`, `ridelite_matching_pricing`, `ridelite_payment`) và schema qua thư mục `docker/init-db/`.
-    - Mailpit SMTP Server & Web UI (cổng 8025/1025) cho dịch vụ Email/Payment.
-    - Cấu hình mạng bridge `ridelite-network`, volume dữ liệu `ridelite-pgdata`, và biến môi trường `.env` / `.env.example`.
-- **Kết luận**: <span style="color:green">**ĐẠT XUẤT SẮC**</span>.
-
----
-
-## 3. KIẾN TRÚC TỔNG THỂ VÀ LUỒNG DỮ LIỆU HIỆN TẠI
+Để đưa đồ án từ mức **Khá - Tốt (8.5/10)** lên mức **Xuất sắc hoàn hảo (10/10)**, khuyến nghị triển khai theo 3 giai đoạn:
 
 ```mermaid
 flowchart TD
-    Client["Client (Web / Mobile / Postman)"]
-    Gateway["API Gateway (YARP Reverse Proxy)"]
-    
-    subgraph Services["RideLite Microservices (.NET 10)"]
-        subgraph S1["Trip Service (Port: 5001)"]
-            TripApp["Trip Application (CQRS)"]
-            TripDomain["Trip Domain (State & Factory)"]
-            TripDB[("PostgreSQL: ridelite_trip")]
-            TripApp --> TripDomain
-            TripApp --> TripDB
-        end
-        
-        subgraph S2["Matching & Pricing Service (Port: 5002)"]
-            MPApp["Matching & Pricing Application"]
-            MPStrategy["Strategy & Factory: IPricingStrategy"]
-            MPGIS["Spatial Engine: NetTopologySuite"]
-            MPDB[("PostgreSQL: ridelite_matching_pricing")]
-            MPApp --> MPStrategy
-            MPApp --> MPGIS
-            MPApp --> MPDB
-        end
-        
-        subgraph S3["Payment Service (Port: 5003)"]
-            PayApp["Payment Application"]
-            PayDomain["Payment Domain (Entity Factories)"]
-            PayDB[("PostgreSQL: ridelite_payment")]
-            PayApp --> PayDomain
-            PayApp --> PayDB
-        end
+    subgraph Phase1["GIAI ĐOẠN 1: Hoàn thiện luồng Cốt lõi (Bắt buộc để chạy thông suốt)"]
+        A1["1. Nối HTTP Client: Trip gọi MatchingPricing (Tính giá chuẩn)"]
+        A2["2. Nối HTTP Client: Trip gọi Payment (Thanh toán tự động khi xong cuốc)"]
+        A3["3. Bổ sung trạng thái PaymentPending & Paid [HOÀN THÀNH ✅]"]
+        A4["4. Cài đặt bộ đếm k lần từ chối của tài xế"]
+        A1 --> A2 --> A3 --> A4
     end
 
-    Client -->|HTTP Requests| Gateway
-    Gateway -->|/trip/*| S1
-    Gateway -->|/pricing/*| S2
-    Gateway -->|/payment/*| S3
-```
-
----
-
-## 4. CHI TIẾT CÁC PHẦN ĐÃ HOÀN THIỆN XUẤT SẮC
-
-### 4.1. Factory Pattern cho Trip State
-Hệ thống sử dụng [TripStateFactory](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/Trip/Trip.Domain/States/TripStateFactory.cs) kết hợp bộ nhớ đệm singleton (Flyweight cache):
-```csharp
-public class TripStateFactory : ITripStateFactory
-{
-    private static readonly ConcurrentDictionary<TripStatus, TripState> StateCache = new();
-
-    public TripState CreateState(TripStatus status) =>
-        StateCache.GetOrAdd(status, s => s switch
-        {
-            TripStatus.Draft => new SearchingDriverTripState(),
-            TripStatus.DriverAccepted => new DriverAcceptedTripState(),
-            TripStatus.DriverArrived => new DriverArrivedTripState(),
-            TripStatus.InProgress => new InProgressTripState(),
-            TripStatus.Completed => new CompletedTripState(),
-            TripStatus.CancelledByRider => new CancelledByRiderTripState(),
-            TripStatus.CancelledByDriver => new CancelledByDriverTripState(),
-            _ => throw new ArgumentOutOfRangeException(nameof(status))
-        });
-}
-```
-Mỗi khi Entity `Trip` thực hiện hành vi chuyển trạng thái, phương thức sẽ yêu cầu `ITripStateFactory` cung cấp đối tượng trạng thái mục tiêu, đảm bảo không phụ thuộc vào `new` cụ thể:
-```csharp
-public override void Accept(Trip trip, ITripStateFactory factory)
-{
-    trip.DriverAccepted(factory.CreateState(TripStatus.DriverAccepted));
-}
-```
-
-### 4.2. Strategy Pattern & Factory Pattern cho Pricing Service
-- **Công thức Domain cốt lõi** ([PriceFormula.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/MatchingPricing/MatchingPricing.Domain/Pricing/PriceFormula.cs)):
-  $$p = ((c_d \cdot d + c_t \cdot t) \cdot s + c_m) \cdot \eta \cdot (1 + T)$$
-- **Strategy Interface**:
-  ```csharp
-  public interface IPricingStrategy
-  {
-      PricingMethod Method { get; }
-      decimal CalculatePrice(CalculatePriceQuery query);
-  }
-  ```
-- **3 Chiến lược độc lập**:
-  - `CalculateRegularPriceStrategy`: Giá cơ bản với $s = 1.0$.
-  - `CalculateSurgePriceStrategy`: Tính toán hệ số nhân nhu cầu $s \ge 1.0$.
-  - `CalculateDiscountedPriceStrategy`: Áp dụng mã khuyến mãi và trừ giá ưu đãi.
-- **Factory Interface**:
-  ```csharp
-  public interface IPricingStrategyFactory
-  {
-      IPricingStrategy GetStrategy(PricingMethod method);
-  }
-  ```
-- **Controller Endpoint**: `POST /api/matching/pricing/calculate` trả về chi tiết giá gốc, thuế, khuyến mãi, cước cuối cùng.
-
----
-
-## 5. ĐỀ XUẤT CẢI TIẾN & LỘ TRÌNH THỰC HIỆN (ACTIONABLE ROADMAP)
-
-Để đưa đồ án từ mức **Khá - Tốt** lên mức **Xuất sắc tuyệt đối (Điểm 10/10)**, khuyến nghị thực hiện các đề xuất sau theo thứ tự ưu tiên:
-
-```mermaid
-flowchart LR
-    subgraph P1["ƯU TIÊN 1: Hoàn tất Đồ án chuẩn chỉ"]
-        F1["1. Sửa Route YARP Gateway"] --> F2["2. Tạo Dockerfile & Docker Compose"]
-        F2 --> F3["3. Nối giao tiếp liên dịch vụ (HTTP Client)"]
+    subgraph Phase2["GIAI ĐOẠN 2: Bảo mật & Hoàn thiện Gateway"]
+        B1["5. Tích hợp JWT Bearer Authentication trên ApiGateway"]
+        B2["6. Bật Rate Limiting Middleware trên ApiGateway"]
+        B3["7. Chuyển tiếp Header X-User-Id, X-User-Role vào các Service"]
+        B1 --> B2 --> B3
     end
-    subgraph P2["ƯU TIÊN 2: Điểm thưởng & Chuyên sâu"]
-        F4["4. JWT Auth & Rate Limiting"] --> F5["5. RabbitMQ Event-Driven & Outbox"]
-        F5 --> F6["6. Distributed Tracing (OpenTelemetry)"]
+
+    subgraph Phase3["GIAI ĐOẠN 3: Phần mở rộng & Điểm thưởng (Bonus 10/10)"]
+        C1["8. Thêm RabbitMQ container vào docker-compose.yml"]
+        C2["9. Tích hợp MassTransit phát sự kiện miền bất đồng bộ"]
+        C3["10. Cài đặt Transactional Outbox Pattern"]
+        C4["11. Tích hợp OpenTelemetry & Correlation-Id"]
+        C1 --> C2 --> C3 --> C4
     end
-    P1 --> P2
+
+    Phase1 --> Phase2 --> Phase3
 ```
 
----
-
-### ƯU TIÊN 1: HOÀN THIỆN NGAY ĐỂ ĐẠT ĐIỂM TỐI ĐA BẮT BUỘC
-
-#### Đề xuất 1: Sửa Route YARP API Gateway [ĐÃ HOÀN THÀNH ✅]
-- **Trạng thái**: Đã chuẩn hóa toàn bộ route trong `backend/src/Gateway/ApiGateway/appsettings.json`, hỗ trợ cả Single Entry Point REST Facade (`/api/*`), Health Check endpoints, và định tuyến theo tiền tố microservice (`/trip/*`, `/matching/*`, `/payment/*`).
-
-#### Đề xuất 2: Đóng gói Docker & Docker Compose
-- **Mục tiêu**: Giúp giảng viên hoặc bất kỳ ai chỉ cần clone repo và gõ `docker compose up -d` là toàn bộ hệ thống hoạt động ngay lập tức mà không cần cài đặt .NET SDK hay PostgreSQL trên máy chủ.
-- **Giải pháp**:
-  1. Tạo `Dockerfile` đa tầng (multi-stage build) cho từng service:
-     - `src/Services/Trip/Trip.ApiHost/Dockerfile`
-     - `src/Services/MatchingPricing/MatchingPricing.ApiHost/Dockerfile`
-     - `src/Services/Payment/Payment.ApiHost/Dockerfile`
-     - `src/Gateway/ApiGateway/Dockerfile`
-  2. Tạo `docker-compose.yml` ở thư mục gốc:
-     ```yaml
-     services:
-       postgres:
-         image: postgis/postgis:16-3.4
-         environment:
-           POSTGRES_USER: postgres
-           POSTGRES_PASSWORD: password
-         ports:
-           - "5432:5432"
-         volumes:
-           - pgdata:/var/lib/postgresql/data
-           - ./docker/init-db.sql:/docker-entrypoint-initdb.d/init.sql
-
-       api-gateway:
-         build:
-           context: ./backend
-           dockerfile: src/Gateway/ApiGateway/Dockerfile
-         ports:
-           - "5000:8080"
-         depends_on:
-           - trip-service
-           - matching-pricing-service
-           - payment-service
-
-       trip-service:
-         build:
-           context: ./backend
-           dockerfile: src/Services/Trip/Trip.ApiHost/Dockerfile
-         depends_on:
-           - postgres
-
-       matching-pricing-service:
-         build:
-           context: ./backend
-           dockerfile: src/Services/MatchingPricing/MatchingPricing.ApiHost/Dockerfile
-         depends_on:
-           - postgres
-
-       payment-service:
-         build:
-           context: ./backend
-           dockerfile: src/Services/Payment/Payment.ApiHost/Dockerfile
-         depends_on:
-           - postgres
-
-     volumes:
-       pgdata:
-     ```
-
-#### Đề xuất 3: Giao tiếp liên dịch vụ đồng bộ (Inter-Service HTTP Communication)
-- **Mục tiêu**: Kết nối chuỗi nghiệp vụ hoàn chỉnh giữa 3 service.
-- **Giải pháp**:
-  - Dùng **Refit** hoặc `HttpClientFactory` kèm cơ chế Resilience (Polly retry/circuit breaker):
-    1. Khi Rider đặt chuyến (`CreateTripCommand`), Trip Service gọi `IMatchingPricingClient.CalculatePriceAsync(...)` để tự động gán cước phí ước tính cho chuyến đi.
-    2. Khi Rider xác nhận tìm tài xế, Trip Service gọi `IMatchingPricingClient.FindNearestDriverAsync(...)` để lấy ID tài xế ghép cặp.
-    3. Khi tài xế kết thúc chuyến đi (`CompleteTripCommand`), Trip Service gọi `IPaymentClient.ProcessPaymentAsync(...)` để tự động trừ tiền cước.
+### Chi tiết hành động Giai đoạn 1 (Khuyên làm ngay):
+1. **Thay thế Dummy Pricing trong Trip Service**:
+   - Sử dụng `HttpClient` hoặc thư viện **Refit** trong `Trip.Infrastructure` để gọi endpoint `POST http://matching-pricing-service:5002/api/matching/pricing/calculate`.
+   - Lấy đúng giá tính từ Strategy Pattern của `MatchingPricing Service` gán vào chuyến đi.
+2. **Kích hoạt Thanh toán tự động**:
+   - Trong `CompleteTripHandler.cs`, sau khi chuyển trạng thái sang `DROPPED_OFF` / `PAYMENT_PENDING`, gọi `POST http://payment-service:5003/api/payment/payments` với `IdempotencyKey = $"TRIP-{trip.Id}"` và số tiền `trip.Cost`.
+   - Nếu thanh toán thành công $\rightarrow$ chuyển trạng thái Trip sang `PAID` / `COMPLETED`.
+   - Nếu thanh toán thất bại $\rightarrow$ chuyển sang `PAYMENT_FAILED` (chờ xử lý lại).
+3. **Mở rộng State Pattern cho Trip**:
+   - Thêm `PAYMENT_PENDING`, `PAID`, `PAYMENT_FAILED` vào `TripStatus`.
+   - Tạo thêm `PaymentPendingTripState.cs` và cập nhật `TripStateFactory.cs`.
 
 ---
 
-### ƯU TIÊN 2: MỞ RỘNG VÀ ĐIỂM THƯỞNG KIẾN TRÚC CAO CẤP
+## 5. KẾT LUẬN
 
-#### Đề xuất 4: Xác thực JWT & Phân quyền tại API Gateway
-- **Mục tiêu**: Bảo mật các endpoint và kiểm soát người dùng (Rider, Driver, Admin).
-- **Giải pháp**:
-  - Tích hợp `Microsoft.AspNetCore.Authentication.JwtBearer` trên `ApiGateway`.
-  - Gateway giải mã token JWT, trích xuất `UserId` và `UserRole`, sau đó chuyển tiếp vào header `X-User-Id` và `X-User-Role` cho các downstream services.
-  - Bật tính năng Rate Limiting của .NET 10 (`AddRateLimiter`) trên Gateway để chống DDoS và quét API bừa bãi.
+Dự án **RideLite** hiện tại có chất lượng mã nguồn rất cao, kiến trúc phân tầng Clean Architecture và CQRS cực kỳ chuẩn mực, cùng bộ kiểm thử 536 tests tuyệt đối an toàn (100% Passed).
 
-#### Đề xuất 5: Kiến trúc Hướng sự kiện (Event-Driven Architecture) với RabbitMQ & Outbox Pattern
-- **Mục tiêu**: Khử phụ thuộc đồng bộ (decouple), đảm bảo tính sẵn sàng cao (High Availability) và nhất quán cuối cùng (Eventual Consistency).
-- **Giải pháp**:
-  - Sử dụng **MassTransit** kết hợp **RabbitMQ**.
-  - Áp dụng **Transactional Outbox Pattern**:
-    - Khi một transaction thay đổi dữ liệu của Service (ví dụ `TripCompleted`), sự kiện `TripCompletedDomainEvent` được ghi vào bảng `OutboxMessages` cùng trong transaction đó (ACID).
-    - Một Background Service (hoặc Quartz.NET) quét bảng outbox và đẩy lên RabbitMQ.
-    - Payment Service lắng nghe event `TripCompletedIntegrationEvent` và tự động thực hiện thanh toán.
-
-#### Đề xuất 6: Giám sát tập trung (Distributed Tracing & Observability)
-- **Mục tiêu**: Quan sát luồng thực thi xuyên suốt các microservice.
-- **Giải pháp**:
-  - Bổ sung **OpenTelemetry** cho toàn bộ 3 Services và API Gateway.
-  - Đồng bộ `Correlation-Id` qua HTTP Header `X-Correlation-Id`.
-  - Thu thập logs và traces tập trung qua Jaeger / Grafana Tempo.
-
----
-
-## 6. KẾT LUẬN CHUNG
-
-| Tiêu chí | Trước đợt cập nhật | Sau đợt cập nhật | Trạng thái |
-| :--- | :---: | :---: | :---: |
-| **State Pattern** | Đạt | Đạt | ✅ Hoàn thành |
-| **Factory Pattern** | Một phần (chỉ static entity) | **Đạt xuất sắc** (`TripStateFactory` + `PricingStrategyFactory`) | ✅ Hoàn thành |
-| **Strategy Pattern** | Chưa có | **Đạt xuất sắc** (Regular, Surge, Discounted + công thức chuẩn) | ✅ Hoàn thành |
-| **Toán học tính giá** | Thiếu công thức PDF | **Đạt xuất sắc** (Khớp 100% công thức đề bài) | ✅ Hoàn thành |
-| **Bộ kiểm thử tự động** | ~460 tests | **499 tests (100% Passed)** | ✅ Vượt kỳ vọng |
-| **Tính sẵn sàng nộp bài** | 7.5 / 10 | **9.0 / 10** | ⭐ Rất cao |
-
-Dự án **RideLite** hiện đã đáp ứng đầy đủ và xuất sắc các yêu cầu cốt lõi về **Kiến trúc phần mềm**, **Design Patterns (State, Factory, Strategy)**, **Clean Architecture**, và **CQRS**. Để đạt điểm số tuyệt đối, nhóm chỉ cần thực hiện 3 bước nhỏ thuộc **Ưu tiên 1** (sửa route Gateway, thêm Docker Compose, và tạo lời gọi HTTP liên dịch vụ).
+Khoảng trống lớn nhất hiện tại là **sự kết nối nghiệp vụ giữa 3 microservices**: các dịch vụ đang đứng riêng rẽ thay vì phối hợp tạo nên một hành trình chuyến đi end-to-end hoàn chỉnh từ đặt xe $\rightarrow$ ghép tài xế $\rightarrow$ hoàn thành $\rightarrow$ trừ tiền tự động. Chỉ cần hoàn thiện các mục trong **Giai đoạn 1**, dự án sẽ hoàn toàn đáp ứng trọn vẹn và chuẩn xác 100% yêu cầu đề bài.
