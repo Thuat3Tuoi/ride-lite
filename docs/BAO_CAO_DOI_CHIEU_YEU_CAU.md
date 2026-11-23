@@ -35,7 +35,7 @@ Sau các đợt tái cấu trúc và bổ sung gần nhất, hệ thống RideLi
 | **7. API Gateway** | YARP Gateway, Reverse Proxy, Route aggregation | Đã có `ApiGateway` sử dụng YARP; định tuyến đầy đủ `/api/*`, `/health`, và route theo từng service (`/trip/*`, `/matching/*`, `/payment/*`) | <span style="color:green">**ĐẠT**</span> |
 | **8. Cơ sở dữ liệu** | Polyglot (SQL Server, MongoDB, PostgreSQL) | 3 DB riêng (`ridelite_trip`, `ridelite_matching_pricing`, `ridelite_payment`) trên PostgreSQL | <span style="color:green">**ĐẠT (Ngoại lệ)**</span> |
 | **9. Giao tiếp liên dịch vụ** | Đồng bộ REST hoặc Bất đồng bộ Message Broker | Các service hiện đứng độc lập; chưa có lời gọi tự động từ Trip sang Matching/Payment | <span style="color:red">**CHƯA ĐẠT**</span> |
-| **10. Docker & DevOps** | Dockerfile từng service, `docker-compose.yml` | Chưa có Dockerfile và docker-compose.yml | <span style="color:red">**CHƯA ĐẠT**</span> |
+| **10. Docker & DevOps** | Dockerfile từng service, `docker-compose.yml` | Đã có Dockerfile multi-stage cho từng service và `docker-compose.yml` khởi chạy đầy đủ hệ thống | <span style="color:green">**ĐẠT XUẤT SẮC**</span> |
 | **11. Kiểm thử** | Unit Tests, Integration Tests | 499 tests pass 100% (Domain, Application, Integration) | <span style="color:green">**ĐẠT XUẤT SẮC**</span> |
 
 ---
@@ -216,8 +216,13 @@ Sau các đợt tái cấu trúc và bổ sung gần nhất, hệ thống RideLi
   - Có `Dockerfile` cho từng microservice và API Gateway.
   - Có file `docker-compose.yml` ở thư mục gốc để khởi chạy toàn bộ hệ thống (PostgreSQL databases, 3 Microservices, API Gateway) chỉ bằng một lệnh duy nhất: `docker-compose up -d`.
 - **Hiện trạng mã nguồn**:
-  - Chưa có Dockerfile và docker-compose.yml trong repository.
-- **Kết luận**: **CHƯA ĐẠT** (Cần tạo file Dockerfile & docker-compose.yml).
+  - Đã có `Dockerfile` đa tầng (multi-stage build) tối ưu cho từng microservice (`Trip`, `MatchingPricing`, `Payment`) và `ApiGateway`.
+  - Đã có `docker-compose.yml` tích hợp đầy đủ:
+    - PostgreSQL container với PostGIS (`postgis/postgis:17-3.5`).
+    - Khởi tạo tự động 3 database (`ridelite_trip`, `ridelite_matching_pricing`, `ridelite_payment`) và schema qua thư mục `docker/init-db/`.
+    - Mailpit SMTP Server & Web UI (cổng 8025/1025) cho dịch vụ Email/Payment.
+    - Cấu hình mạng bridge `ridelite-network`, volume dữ liệu `ridelite-pgdata`, và biến môi trường `.env` / `.env.example`.
+- **Kết luận**: <span style="color:green">**ĐẠT XUẤT SẮC**</span>.
 
 ---
 

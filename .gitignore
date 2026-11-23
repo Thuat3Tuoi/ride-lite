@@ -1,0 +1,15 @@
+# Environment files
+.env
+.env.local
+
+# IDE & OS files
+.idea/
+.vscode/
+*.user
+*.suo
+
+# Build & Output files
+**/bin/
+**/obj/
+**/TestResults/
+

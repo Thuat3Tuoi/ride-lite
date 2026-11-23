@@ -59,7 +59,56 @@ ride-lite/
 
 ---
 
-## 3. Cài đặt và cấu hình Cơ sở dữ liệu (PostgreSQL)
+## 3. Khởi chạy toàn bộ hệ thống bằng Docker Compose (Khuyên dùng)
+
+Cách nhanh nhất để chạy toàn bộ hệ thống (PostgreSQL PostGIS, Mailpit SMTP, 3 Microservices và API Gateway) mà không cần cài đặt .NET SDK hay PostgreSQL trên máy host là sử dụng Docker Compose.
+
+### Bước 1: Chuẩn bị tệp cấu hình môi trường
+Tại thư mục gốc `ride-lite/`:
+```bash
+cp .env.example .env
+```
+*(Tệp `.env` cho phép tùy chỉnh cổng PostgreSQL, mật khẩu, và cổng của từng microservice nếu cần).*
+
+### Bước 2: Khởi chạy toàn bộ container
+```bash
+docker compose up -d --build
+```
+
+Lệnh trên sẽ tự động:
+1. Tải image cơ sở và build đa tầng (multi-stage) cho cả 4 dịch vụ (`ApiGateway`, `Trip`, `MatchingPricing`, `Payment`).
+2. Khởi tạo container PostgreSQL với extension PostGIS.
+3. Tự động tạo 3 cơ sở dữ liệu độc lập (`ridelite_trip`, `ridelite_matching_pricing`, `ridelite_payment`) và nạp toàn bộ cấu trúc bảng thông qua kịch bản `docker/init-db/`.
+4. Khởi chạy Mailpit (SMTP server tại cổng `1025`, Web UI trực quan tại cổng `8025`).
+5. Kết nối toàn bộ dịch vụ qua mạng ảo nội bộ `ridelite-network`.
+
+### Bước 3: Kiểm tra trạng thái và logs
+```bash
+# Xem trạng thái các container đang chạy
+docker compose ps
+
+# Xem logs của toàn bộ hệ thống
+docker compose logs -f
+
+# Hoặc xem logs của một dịch vụ cụ thể
+docker compose logs -f trip-service
+docker compose logs -f matching-pricing-service
+docker compose logs -f payment-service
+docker compose logs -f api-gateway
+```
+
+### Bước 4: Dừng hệ thống
+```bash
+# Dừng các container (dữ liệu cơ sở dữ liệu vẫn được lưu trong volume)
+docker compose down
+
+# Dừng và xóa toàn bộ volume dữ liệu database
+docker compose down -v
+```
+
+---
+
+## 4. Cài đặt và cấu hình Cơ sở dữ liệu thủ công (PostgreSQL Local)
 
 Hệ thống sử dụng PostgreSQL chạy ở cổng mặc định `5432`. Mỗi microservice sử dụng một cơ sở dữ liệu độc lập.
 

@@ -1,0 +1,120 @@
+services:
+  postgres:
+    image: postgis/postgis:17-3.5
+    container_name: ridelite-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-01052005}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - ridelite-pgdata:/var/lib/postgresql/data
+      - ./docker/init-db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ridelite-network
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: ridelite-mailpit
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_WEB_PORT:-8025}:8025"
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+    networks:
+      - ridelite-network
+
+  trip-service:
+    build:
+      context: ./backend
+      dockerfile: src/Services/Trip/Dockerfile
+    container_name: ridelite-trip-service
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_trip;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-01052005}"
+      RoutePrefix: "api/trip"
+    ports:
+      - "${TRIP_PORT:-5001}:5001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - ridelite-network
+
+  matching-pricing-service:
+    build:
+      context: ./backend
+      dockerfile: src/Services/MatchingPricing/Dockerfile
+    container_name: ridelite-matching-pricing-service
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_matching_pricing;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-01052005}"
+      RoutePrefix: "api/matching"
+    ports:
+      - "${MATCHING_PORT:-5002}:5002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - ridelite-network
+
+  payment-service:
+    build:
+      context: ./backend
+      dockerfile: src/Services/Payment/Dockerfile
+    container_name: ridelite-payment-service
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_payment;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-01052005}"
+      RoutePrefix: "api/payment"
+      Smtp__Host: "mailpit"
+      Smtp__Port: "1025"
+      Smtp__FromEmail: "noreply@ridelite.local"
+      Smtp__FromName: "RideLite Payment Service"
+    ports:
+      - "${PAYMENT_PORT:-5003}:5003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    networks:
+      - ridelite-network
+
+  api-gateway:
+    build:
+      context: ./backend
+      dockerfile: src/Gateway/ApiGateway/Dockerfile
+    container_name: ridelite-api-gateway
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ReverseProxy__Clusters__trip-cluster__Destinations__trip-service__Address: "http://trip-service:5001/"
+      ReverseProxy__Clusters__matching-pricing-cluster__Destinations__matching-pricing-service__Address: "http://matching-pricing-service:5002/"
+      ReverseProxy__Clusters__payment-cluster__Destinations__payment-service__Address: "http://payment-service:5003/"
+    ports:
+      - "${GATEWAY_PORT:-5000}:5000"
+    depends_on:
+      - trip-service
+      - matching-pricing-service
+      - payment-service
+    networks:
+      - ridelite-network
+
+networks:
+  ridelite-network:
+    driver: bridge
+
+volumes:
+  ridelite-pgdata:
+    driver: local
+

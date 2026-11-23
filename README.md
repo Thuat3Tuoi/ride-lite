@@ -58,7 +58,24 @@ ride-lite/
 
 ---
 
-## 4. Hướng dẫn cài đặt nhanh
+## 4. Khởi chạy nhanh bằng Docker Compose (Khuyên dùng)
+
+Hệ thống đã được đóng gói container hóa toàn bộ bằng Dockerfile đa tầng và cấu hình sẵn Docker Compose.
+
+```bash
+# 1. Chuẩn bị biến môi trường
+cp .env.example .env
+
+# 2. Khởi chạy toàn bộ hệ thống (PostgreSQL PostGIS, Mailpit, 3 Services, API Gateway)
+docker compose up -d --build
+
+# 3. Kiểm tra danh sách container
+docker compose ps
+```
+
+---
+
+## 5. Hướng dẫn cài đặt thủ công (Không dùng Docker)
 
 ### Bước 1: Khởi động PostgreSQL và tạo 3 Cơ sở dữ liệu
 Đảm bảo PostgreSQL đang chạy ở cổng `5432`. Tạo 3 database cho các dịch vụ (mật khẩu mặc định trong code: `01052005`):
@@ -97,7 +114,7 @@ dotnet build RideLite.slnx --no-restore
 
 ---
 
-## 5. Khởi chạy và kiểm tra các dịch vụ
+## 6. Khởi chạy thủ công từng dịch vụ (Terminal riêng lẻ)
 
 Mở **4 terminal riêng biệt** tại thư mục `backend/` và khởi chạy các dịch vụ:
 
@@ -130,7 +147,7 @@ dotnet run --project src/Gateway/ApiGateway/ApiGateway.csproj --launch-profile h
 
 ---
 
-## 6. Chạy bộ kiểm thử (Testing)
+## 7. Chạy bộ kiểm thử (Testing)
 
 Dự án sở hữu 499 bài kiểm thử tự động (Unit Test & Integration Test với In-memory SQLite, không phụ thuộc vào PostgreSQL):
 
@@ -143,6 +160,6 @@ Kết quả mong đợi: Toàn bộ 499 bài test đều vượt qua (`Passed! 4
 
 ---
 
-## 7. Tài liệu chi tiết
+## 8. Tài liệu chi tiết
 Chi tiết về cấu hình nâng cao, đổi cổng, biến môi trường và xử lý lỗi cụ thể xem tại:
 👉 [**Hướng dẫn cài đặt chi tiết (docs/HUONG_DAN_CAI_DAT.md)**](docs/HUONG_DAN_CAI_DAT.md)
