@@ -19,10 +19,15 @@ public sealed class Trip
     public decimal Cost { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
+    public DateTimeOffset? QuoteConfirmedAt { get; private set; }
     public DateTimeOffset? AcceptedAt { get; private set; }
     public DateTimeOffset? DriverArrivedAt { get; private set; }
     public DateTimeOffset? StartedAt { get; private set; }
+    public DateTimeOffset? DroppedOffAt { get; private set; }
     public DateTimeOffset? CompletedAt { get; private set; }
+    public DateTimeOffset? PaidAt { get; private set; }
+    public long? PaymentId { get; private set; }
+    public string? PaymentFailureReason { get; private set; }
     public DateTimeOffset? CancelledAt { get; private set; }
     public CancelledBy? CancelledBy { get; private set; }
     public string? CancelReason { get; private set; }
@@ -42,7 +47,8 @@ public sealed class Trip
         string dropoffAddress,
         decimal dropoffLatitude,
         decimal dropoffLongitude,
-        decimal cost)
+        decimal cost,
+        bool autoConfirmQuote = true)
     {
         if (riderId <= 0)
             throw new ArgumentException("Rider ID must be a positive value.");
@@ -57,7 +63,7 @@ public sealed class Trip
 
         var now = DateTimeOffset.UtcNow;
 
-        return new Trip
+        var trip = new Trip
         {
             RiderId = riderId,
             PickupAddress = pickupAddress.Trim(),
@@ -67,11 +73,29 @@ public sealed class Trip
             DropoffLatitude = dropoffLatitude,
             DropoffLongitude = dropoffLongitude,
             Cost = cost,
-            Status = TripStatus.SEARCHING_DRIVER,
-            _state = TripStateFactory.Instance.SearchingDriver,
+            Status = TripStatus.REQUESTED,
+            _state = TripStateFactory.Instance.Requested,
             CreatedAt = now,
             UpdatedAt = now
         };
+
+        if (autoConfirmQuote)
+        {
+            trip.ConfirmQuote();
+        }
+
+        return trip;
+    }
+
+    public void ConfirmQuote()
+    {
+        State.ConfirmQuote(this);
+        QuoteConfirmedAt = DateTimeOffset.UtcNow;
+    }
+
+    public void RejectQuote(string? reason = null)
+    {
+        State.RejectQuote(this, reason);
     }
 
     public void AcceptDriver(long driverId)
@@ -87,6 +111,26 @@ public sealed class Trip
     public void StartTrip()
     {
         State.StartTrip(this);
+    }
+
+    public void DropOff()
+    {
+        State.DropOff(this);
+    }
+
+    public void MarkPaymentSuccessful(long paymentId)
+    {
+        State.MarkPaymentSuccessful(this, paymentId);
+    }
+
+    public void MarkPaymentFailed(string reason)
+    {
+        State.MarkPaymentFailed(this, reason);
+    }
+
+    public void RetryPayment()
+    {
+        State.RetryPayment(this);
     }
 
     public void CompleteTrip()
@@ -124,9 +168,31 @@ public sealed class Trip
         StartedAt = startedAt;
     }
 
+    internal void SetDroppedOffAt(DateTimeOffset droppedOffAt)
+    {
+        DroppedOffAt = droppedOffAt;
+        UpdatedAt = droppedOffAt;
+    }
+
+    internal void SetPaymentSuccess(long paymentId, DateTimeOffset paidAt)
+    {
+        PaymentId = paymentId;
+        PaidAt = paidAt;
+        PaymentFailureReason = null;
+        CompletedAt ??= paidAt;
+        UpdatedAt = paidAt;
+    }
+
+    internal void SetPaymentFailure(string reason, DateTimeOffset failedAt)
+    {
+        PaymentFailureReason = reason?.Trim();
+        UpdatedAt = failedAt;
+    }
+
     internal void SetCompletedAt(DateTimeOffset completedAt)
     {
         CompletedAt = completedAt;
+        UpdatedAt = completedAt;
     }
 
     internal void SetCancellation(CancelledBy cancelledBy, string? reason, DateTimeOffset cancelledAt)
@@ -134,6 +200,7 @@ public sealed class Trip
         CancelledBy = cancelledBy;
         CancelReason = reason?.Trim();
         CancelledAt = cancelledAt;
+        UpdatedAt = cancelledAt;
     }
 
     internal void TransitionTo(TripState newState)

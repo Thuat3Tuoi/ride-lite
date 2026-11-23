@@ -107,6 +107,19 @@ namespace Trip.Infrastructure.Data.Migrations
                         .HasPrecision(10, 7)
                         .HasColumnType("numeric(10,7)");
 
+                    b.Property<DateTimeOffset?>("DroppedOffAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("PaidAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PaymentFailureReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long?>("PaymentId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("PickupAddress")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -119,6 +132,9 @@ namespace Trip.Infrastructure.Data.Migrations
                     b.Property<decimal>("PickupLongitude")
                         .HasPrecision(10, 7)
                         .HasColumnType("numeric(10,7)");
+
+                    b.Property<DateTimeOffset?>("QuoteConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<long>("RiderId")
                         .HasColumnType("bigint");

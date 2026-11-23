@@ -9,10 +9,14 @@ public class TripStateFactoryTests
     private readonly ITripStateFactory _factory = TripStateFactory.Instance;
 
     [Theory]
+    [InlineData(TripStatus.REQUESTED, typeof(RequestedTripState))]
     [InlineData(TripStatus.SEARCHING_DRIVER, typeof(SearchingDriverTripState))]
     [InlineData(TripStatus.DRIVER_ACCEPTED, typeof(DriverAcceptedTripState))]
     [InlineData(TripStatus.DRIVER_ARRIVED, typeof(DriverArrivedTripState))]
     [InlineData(TripStatus.IN_PROGRESS, typeof(InProgressTripState))]
+    [InlineData(TripStatus.PAYMENT_PENDING, typeof(PaymentPendingTripState))]
+    [InlineData(TripStatus.PAID, typeof(PaidTripState))]
+    [InlineData(TripStatus.PAYMENT_FAILED, typeof(PaymentFailedTripState))]
     [InlineData(TripStatus.COMPLETED, typeof(CompletedTripState))]
     [InlineData(TripStatus.CANCELLED, typeof(CancelledTripState))]
     [InlineData(TripStatus.NO_DRIVER_FOUND, typeof(NoDriverFoundTripState))]
@@ -26,10 +30,14 @@ public class TripStateFactoryTests
     }
 
     [Theory]
+    [InlineData(TripStatus.REQUESTED)]
     [InlineData(TripStatus.SEARCHING_DRIVER)]
     [InlineData(TripStatus.DRIVER_ACCEPTED)]
     [InlineData(TripStatus.DRIVER_ARRIVED)]
     [InlineData(TripStatus.IN_PROGRESS)]
+    [InlineData(TripStatus.PAYMENT_PENDING)]
+    [InlineData(TripStatus.PAID)]
+    [InlineData(TripStatus.PAYMENT_FAILED)]
     [InlineData(TripStatus.COMPLETED)]
     [InlineData(TripStatus.CANCELLED)]
     [InlineData(TripStatus.NO_DRIVER_FOUND)]
@@ -44,10 +52,14 @@ public class TripStateFactoryTests
     [Fact]
     public void Properties_ShouldReturnMatchingStateInstances()
     {
+        Assert.Same(_factory.GetState(TripStatus.REQUESTED), _factory.Requested);
         Assert.Same(_factory.GetState(TripStatus.SEARCHING_DRIVER), _factory.SearchingDriver);
         Assert.Same(_factory.GetState(TripStatus.DRIVER_ACCEPTED), _factory.DriverAccepted);
         Assert.Same(_factory.GetState(TripStatus.DRIVER_ARRIVED), _factory.DriverArrived);
         Assert.Same(_factory.GetState(TripStatus.IN_PROGRESS), _factory.InProgress);
+        Assert.Same(_factory.GetState(TripStatus.PAYMENT_PENDING), _factory.PaymentPending);
+        Assert.Same(_factory.GetState(TripStatus.PAID), _factory.Paid);
+        Assert.Same(_factory.GetState(TripStatus.PAYMENT_FAILED), _factory.PaymentFailed);
         Assert.Same(_factory.GetState(TripStatus.COMPLETED), _factory.Completed);
         Assert.Same(_factory.GetState(TripStatus.CANCELLED), _factory.Cancelled);
         Assert.Same(_factory.GetState(TripStatus.NO_DRIVER_FOUND), _factory.NoDriverFound);
@@ -71,4 +83,3 @@ public class TripStateFactoryTests
         Assert.Same(stateFromFactory, stateFromClass);
     }
 }
-

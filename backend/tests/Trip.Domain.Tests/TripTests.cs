@@ -17,7 +17,7 @@ public class TripTests
     private const decimal ValidCost = 120000m;
 
     [Fact]
-    public void Create_WithValidData_ShouldCreateTripWithSearchingDriverStatus()
+    public void Create_WithValidData_ShouldCreateTripWithRequestedStatus()
     {
         var trip = TripEntity.Create(
             ValidRiderId,
@@ -27,7 +27,8 @@ public class TripTests
             ValidDropoffAddress,
             ValidDropoffLat,
             ValidDropoffLng,
-            ValidCost
+            ValidCost,
+            autoConfirmQuote: false
         );
 
         Assert.Equal(ValidRiderId, trip.RiderId);
@@ -39,9 +40,10 @@ public class TripTests
         Assert.Equal(ValidDropoffLat, trip.DropoffLatitude);
         Assert.Equal(ValidDropoffLng, trip.DropoffLongitude);
         Assert.Equal(ValidCost, trip.Cost);
-        Assert.Equal(TripStatus.SEARCHING_DRIVER, trip.Status);
+        Assert.Equal(TripStatus.REQUESTED, trip.Status);
         Assert.NotEqual(default, trip.CreatedAt);
         Assert.NotEqual(default, trip.UpdatedAt);
+        Assert.Null(trip.QuoteConfirmedAt);
         Assert.Null(trip.AcceptedAt);
         Assert.Null(trip.DriverArrivedAt);
         Assert.Null(trip.StartedAt);
@@ -49,6 +51,25 @@ public class TripTests
         Assert.Null(trip.CancelledAt);
         Assert.Null(trip.CancelledBy);
         Assert.Null(trip.CancelReason);
+    }
+
+    [Fact]
+    public void Create_WithAutoConfirm_ShouldCreateTripWithSearchingDriverStatus()
+    {
+        var trip = TripEntity.Create(
+            ValidRiderId,
+            ValidPickupAddress,
+            ValidPickupLat,
+            ValidPickupLng,
+            ValidDropoffAddress,
+            ValidDropoffLat,
+            ValidDropoffLng,
+            ValidCost,
+            autoConfirmQuote: true
+        );
+
+        Assert.Equal(TripStatus.SEARCHING_DRIVER, trip.Status);
+        Assert.NotNull(trip.QuoteConfirmedAt);
     }
 
     [Theory]
@@ -358,7 +379,7 @@ public class TripTests
         Assert.Equal(TripStatus.COMPLETED, trip.Status);
     }
 
-    private static TripEntity CreateDefaultTrip()
+    private static TripEntity CreateDefaultTrip(bool confirmQuote = true)
     {
         return TripEntity.Create(
             ValidRiderId,
@@ -368,7 +389,8 @@ public class TripTests
             ValidDropoffAddress,
             ValidDropoffLat,
             ValidDropoffLng,
-            ValidCost
+            ValidCost,
+            autoConfirmQuote: confirmQuote
         );
     }
 }

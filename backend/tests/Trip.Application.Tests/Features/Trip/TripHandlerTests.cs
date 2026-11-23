@@ -58,8 +58,31 @@ public class TripHandlerTests
         Assert.True(_pricingService.WasCalled);
         // Ensure authoritative fare was persisted, not client amount!
         Assert.Equal(85000m, result.Cost);
-        Assert.Equal(TripStatus.SEARCHING_DRIVER.ToString(), result.Status);
+        Assert.Equal(TripStatus.REQUESTED.ToString(), result.Status);
         Assert.True(_tripRepo.Saved);
+    }
+
+    [Fact]
+    public async Task CreateTrip_WithAutoConfirmQuote_ShouldCreateTripWithSearchingDriverStatus()
+    {
+        var rider = await SeedRiderAsync();
+        _pricingService.FixedFare = 85000m;
+
+        var handler = new CreateTripHandler(_tripRepo, _riderRepo, _pricingService);
+        var command = new CreateTripCommand(
+            RiderId: rider.Id,
+            PickupAddress: "Ben Thanh, District 1, HCMC",
+            PickupLatitude: 10.7725m,
+            PickupLongitude: 106.6980m,
+            DropoffAddress: "Landmark 81, Binh Thanh, HCMC",
+            DropoffLatitude: 10.7950m,
+            DropoffLongitude: 106.7218m,
+            AutoConfirmQuote: true
+        );
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.Equal(TripStatus.SEARCHING_DRIVER.ToString(), result.Status);
     }
 
     [Fact]

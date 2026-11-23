@@ -4,11 +4,18 @@ using Trip.Application.Abstractions.Messaging;
 using Trip.Application.Features.Trip.Commands.AcceptTripDriver;
 using Trip.Application.Features.Trip.Commands.CancelTrip;
 using Trip.Application.Features.Trip.Commands.CompleteTrip;
+using Trip.Application.Features.Trip.Commands.ConfirmTripQuote;
 using Trip.Application.Features.Trip.Commands.CreateTrip;
 using Trip.Application.Features.Trip.Commands.DriverArrive;
+using Trip.Application.Features.Trip.Commands.DropOffTrip;
 using Trip.Application.Features.Trip.Commands.MarkNoDriverFound;
+using Trip.Application.Features.Trip.Commands.MarkTripPaid;
+using Trip.Application.Features.Trip.Commands.MarkTripPaymentFailed;
+using Trip.Application.Features.Trip.Commands.RejectTripQuote;
+using Trip.Application.Features.Trip.Commands.RetryTripPayment;
 using Trip.Application.Features.Trip.Commands.StartTrip;
 using Trip.Application.Features.Trip.Queries.GetTripById;
+using Trip.Application.Features.Trip.Queries.GetTripQuote;
 using Trip.Application.Features.Trip.Queries.GetTripsByDriverId;
 using Trip.Application.Features.Trip.Queries.GetTripsByRiderId;
 using Trip.Application.Features.Trip.Queries.GetTripsByStatus;
@@ -39,7 +46,8 @@ public sealed class TripsController : ControllerBase
             request.DropoffAddress,
             request.DropoffLatitude,
             request.DropoffLongitude,
-            request.ClientFare
+            request.ClientFare,
+            request.AutoConfirmQuote
         );
 
         var result = await handler.HandleAsync(command, cancellationToken);
@@ -61,6 +69,56 @@ public sealed class TripsController : ControllerBase
         );
 
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, response);
+    }
+
+    [HttpPost("quote")]
+    [ProducesResponseType(typeof(GetTripQuoteResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<GetTripQuoteResult>> GetQuote(
+        [FromBody] TripQuoteRequest request,
+        [FromServices] IQueryHandler<GetTripQuoteQuery, GetTripQuoteResult> handler,
+        CancellationToken cancellationToken)
+    {
+        var query = new GetTripQuoteQuery(
+            request.PickupLatitude,
+            request.PickupLongitude,
+            request.DropoffLatitude,
+            request.DropoffLongitude
+        );
+
+        var result = await handler.HandleAsync(query, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpPost("{id:long}/confirm-quote")]
+    [ProducesResponseType(typeof(ConfirmTripQuoteResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ConfirmQuote(
+        long id,
+        [FromServices] ICommandHandler<ConfirmTripQuoteCommand, ConfirmTripQuoteResult> handler,
+        CancellationToken cancellationToken)
+    {
+        var command = new ConfirmTripQuoteCommand(id);
+        var result = await handler.HandleAsync(command, cancellationToken);
+
+        return Ok(result);
+    }
+
+    [HttpPost("{id:long}/reject-quote")]
+    [ProducesResponseType(typeof(RejectTripQuoteResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RejectQuote(
+        long id,
+        [FromBody] RejectTripQuoteRequest? request,
+        [FromServices] ICommandHandler<RejectTripQuoteCommand, RejectTripQuoteResult> handler,
+        CancellationToken cancellationToken)
+    {
+        var command = new RejectTripQuoteCommand(id, request?.Reason);
+        var result = await handler.HandleAsync(command, cancellationToken);
+
+        return Ok(result);
     }
 
     [HttpGet("{id:long}")]
@@ -160,6 +218,68 @@ public sealed class TripsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var command = new StartTripCommand(id);
+        var result = await handler.HandleAsync(command, cancellationToken);
+
+        return Ok(result);
+    }
+
+    [HttpPost("{id:long}/dropoff")]
+    [ProducesResponseType(typeof(DropOffTripResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DropOff(
+        long id,
+        [FromServices] ICommandHandler<DropOffTripCommand, DropOffTripResult> handler,
+        CancellationToken cancellationToken)
+    {
+        var command = new DropOffTripCommand(id);
+        var result = await handler.HandleAsync(command, cancellationToken);
+
+        return Ok(result);
+    }
+
+    [HttpPost("{id:long}/mark-paid")]
+    [ProducesResponseType(typeof(MarkTripPaidResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> MarkPaid(
+        long id,
+        [FromBody] MarkTripPaidRequest request,
+        [FromServices] ICommandHandler<MarkTripPaidCommand, MarkTripPaidResult> handler,
+        CancellationToken cancellationToken)
+    {
+        var command = new MarkTripPaidCommand(id, request.PaymentId);
+        var result = await handler.HandleAsync(command, cancellationToken);
+
+        return Ok(result);
+    }
+
+    [HttpPost("{id:long}/payment-failed")]
+    [ProducesResponseType(typeof(MarkTripPaymentFailedResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> PaymentFailed(
+        long id,
+        [FromBody] MarkTripPaymentFailedRequest request,
+        [FromServices] ICommandHandler<MarkTripPaymentFailedCommand, MarkTripPaymentFailedResult> handler,
+        CancellationToken cancellationToken)
+    {
+        var command = new MarkTripPaymentFailedCommand(id, request.Reason);
+        var result = await handler.HandleAsync(command, cancellationToken);
+
+        return Ok(result);
+    }
+
+    [HttpPost("{id:long}/retry-payment")]
+    [ProducesResponseType(typeof(RetryTripPaymentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RetryPayment(
+        long id,
+        [FromServices] ICommandHandler<RetryTripPaymentCommand, RetryTripPaymentResult> handler,
+        CancellationToken cancellationToken)
+    {
+        var command = new RetryTripPaymentCommand(id);
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);

@@ -47,7 +47,7 @@ public sealed class TripsControllerTests
         Assert.NotNull(result);
         Assert.True(result.Id > 0);
         Assert.Equal(riderId, result.RiderId);
-        Assert.Equal("SEARCHING_DRIVER", result.Status);
+        Assert.Equal("REQUESTED", result.Status);
         // Persisted price MUST be authoritative from PricingService, not 1000m!
         Assert.True(result.Cost >= 15000m);
     }
@@ -82,12 +82,17 @@ public sealed class TripsControllerTests
 
         var riderId = await CreateRiderAsync(client, "0922000002");
 
-        // 1. Create Trip (SEARCHING_DRIVER)
+        // 1. Create Trip (REQUESTED)
         var createResponse = await client.PostAsJsonAsync("/api/trip/trips", new CreateTripRequest(
             riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m));
         var trip = await createResponse.Content.ReadFromJsonAsync<TripResponse>();
         Assert.NotNull(trip);
+        Assert.Equal("REQUESTED", trip.Status);
         var tripId = trip.Id;
+
+        // Confirm Quote -> SEARCHING_DRIVER
+        var confirmResponse = await client.PostAsJsonAsync($"/api/trip/trips/{tripId}/confirm-quote", new { });
+        Assert.Equal(HttpStatusCode.OK, confirmResponse.StatusCode);
 
         // 2. Accept Driver -> DRIVER_ACCEPTED
         var acceptResponse = await client.PostAsJsonAsync($"/api/trip/trips/{tripId}/accept-driver",
@@ -152,7 +157,7 @@ public sealed class TripsControllerTests
 
         var riderId = await CreateRiderAsync(client, "0922000004");
         var createResponse = await client.PostAsJsonAsync("/api/trip/trips", new CreateTripRequest(
-            riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m));
+            riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m, AutoConfirmQuote: true));
         var trip = await createResponse.Content.ReadFromJsonAsync<TripResponse>();
 
         var response = await client.PostAsJsonAsync($"/api/trip/trips/{trip!.Id}/no-driver", new { });
@@ -172,5 +177,82 @@ public sealed class TripsControllerTests
 
         var response = await client.GetAsync("/health");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PaymentLifecycle_DropOffAndMarkPaid_Returns200Ok()
+    {
+        using var factory = new TripApiFactory();
+        using var client = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
+
+        var riderId = await CreateRiderAsync(client, "0922000005");
+        var createResponse = await client.PostAsJsonAsync("/api/trip/trips", new CreateTripRequest(
+            riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m, AutoConfirmQuote: true));
+        var trip = await createResponse.Content.ReadFromJsonAsync<TripResponse>();
+
+        // accept-driver -> driver-arrived -> start
+        await client.PostAsJsonAsync($"/api/trip/trips/{trip!.Id}/accept-driver", new AcceptTripDriverRequest(123L));
+        await client.PostAsJsonAsync($"/api/trip/trips/{trip.Id}/driver-arrived", new { });
+        await client.PostAsJsonAsync($"/api/trip/trips/{trip.Id}/start", new { });
+
+        // dropoff -> PAYMENT_PENDING
+        var dropoffResp = await client.PostAsJsonAsync($"/api/trip/trips/{trip.Id}/dropoff", new { });
+        Assert.Equal(HttpStatusCode.OK, dropoffResp.StatusCode);
+
+        // mark-paid -> PAID
+        var markPaidResp = await client.PostAsJsonAsync($"/api/trip/trips/{trip.Id}/mark-paid", new MarkTripPaidRequest { PaymentId = 888L });
+        Assert.Equal(HttpStatusCode.OK, markPaidResp.StatusCode);
+
+        var getResponse = await client.GetAsync($"/api/trip/trips/{trip.Id}");
+        var finalTrip = await getResponse.Content.ReadFromJsonAsync<TripResponse>();
+        Assert.NotNull(finalTrip);
+        Assert.Equal("PAID", finalTrip.Status);
+    }
+
+    [Fact]
+    public async Task QuoteConfirmation_WhenRiderRejects_Returns200AndCancelsTrip()
+    {
+        using var factory = new TripApiFactory();
+        using var client = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
+
+        var riderId = await CreateRiderAsync(client, "0922000006");
+        var createResponse = await client.PostAsJsonAsync("/api/trip/trips", new CreateTripRequest(
+            riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m, AutoConfirmQuote: false));
+        var trip = await createResponse.Content.ReadFromJsonAsync<TripResponse>();
+        Assert.NotNull(trip);
+        Assert.Equal("REQUESTED", trip.Status);
+
+        var rejectResp = await client.PostAsJsonAsync($"/api/trip/trips/{trip.Id}/reject-quote",
+            new RejectTripQuoteRequest { Reason = "Price is too high" });
+        Assert.Equal(HttpStatusCode.OK, rejectResp.StatusCode);
+
+        var getResponse = await client.GetAsync($"/api/trip/trips/{trip.Id}");
+        var finalTrip = await getResponse.Content.ReadFromJsonAsync<TripResponse>();
+        Assert.NotNull(finalTrip);
+        Assert.Equal("CANCELLED", finalTrip.Status);
+        Assert.Equal("Price is too high", finalTrip.CancelReason);
+        Assert.Equal("RIDER", finalTrip.CancelledBy);
+    }
+
+    [Fact]
+    public async Task GetQuote_Returns200OkWithEstimatedFare()
+    {
+        using var factory = new TripApiFactory();
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/trip/trips/quote", new TripQuoteRequest
+        {
+            PickupLatitude = 10.7725m,
+            PickupLongitude = 106.6980m,
+            DropoffLatitude = 10.7950m,
+            DropoffLongitude = 106.7218m
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<Trip.Application.Features.Trip.Queries.GetTripQuote.GetTripQuoteResult>();
+        Assert.NotNull(result);
+        Assert.True(result.EstimatedFare >= 15000m);
     }
 }

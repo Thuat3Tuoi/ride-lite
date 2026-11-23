@@ -8,6 +8,6 @@ public sealed record CreateTripRequest(
     string DropoffAddress,
     decimal DropoffLatitude,
     decimal DropoffLongitude,
-    decimal? ClientFare = null
+    decimal? ClientFare = null,
+    bool AutoConfirmQuote = false
 );
-

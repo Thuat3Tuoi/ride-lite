@@ -59,6 +59,9 @@ public sealed class TripConfiguration : IEntityTypeConfiguration<TripEntity>
         builder.Property(t => t.UpdatedAt)
             .IsRequired();
 
+        builder.Property(t => t.QuoteConfirmedAt)
+            .IsRequired(false);
+
         builder.Property(t => t.AcceptedAt)
             .IsRequired(false);
 
@@ -68,7 +71,20 @@ public sealed class TripConfiguration : IEntityTypeConfiguration<TripEntity>
         builder.Property(t => t.StartedAt)
             .IsRequired(false);
 
+        builder.Property(t => t.DroppedOffAt)
+            .IsRequired(false);
+
         builder.Property(t => t.CompletedAt)
+            .IsRequired(false);
+
+        builder.Property(t => t.PaidAt)
+            .IsRequired(false);
+
+        builder.Property(t => t.PaymentId)
+            .IsRequired(false);
+
+        builder.Property(t => t.PaymentFailureReason)
+            .HasMaxLength(500)
             .IsRequired(false);
 
         builder.Property(t => t.CancelledAt)

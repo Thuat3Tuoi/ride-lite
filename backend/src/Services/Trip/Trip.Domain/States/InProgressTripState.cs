@@ -8,6 +8,12 @@ public sealed class InProgressTripState : TripState
 
     public override TripStatus Status => TripStatus.IN_PROGRESS;
 
+    public override void DropOff(Entities.Trip trip)
+    {
+        trip.SetDroppedOffAt(DateTimeOffset.UtcNow);
+        trip.TransitionTo(TripStateFactory.Instance.PaymentPending);
+    }
+
     public override void CompleteTrip(Entities.Trip trip)
     {
         trip.SetCompletedAt(DateTimeOffset.UtcNow);
@@ -20,4 +26,3 @@ public sealed class InProgressTripState : TripState
         trip.TransitionTo(TripStateFactory.Instance.Cancelled);
     }
 }
-

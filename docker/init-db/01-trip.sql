@@ -28,10 +28,15 @@ CREATE TABLE trips (
     "Cost" numeric(14,0) NOT NULL,
     "CreatedAt" timestamp with time zone NOT NULL,
     "UpdatedAt" timestamp with time zone NOT NULL,
+    "QuoteConfirmedAt" timestamp with time zone,
     "AcceptedAt" timestamp with time zone,
     "DriverArrivedAt" timestamp with time zone,
     "StartedAt" timestamp with time zone,
+    "DroppedOffAt" timestamp with time zone,
     "CompletedAt" timestamp with time zone,
+    "PaidAt" timestamp with time zone,
+    "PaymentId" bigint,
+    "PaymentFailureReason" character varying(500),
     "CancelledAt" timestamp with time zone,
     "CancelledBy" character varying(32),
     "CancelReason" text,
@@ -51,6 +56,12 @@ CREATE INDEX "IX_trips_Status_CreatedAt" ON trips ("Status", "CreatedAt");
 
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('20261109132028_InitialCreate', '10.0.14');
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261123074847_AddTripPaymentLifecycleStates', '10.0.14');
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261123075750_AddTripQuoteConfirmationLifecycle', '10.0.14');
 
 COMMIT;
 

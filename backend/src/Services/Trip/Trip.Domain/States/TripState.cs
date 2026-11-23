@@ -4,15 +4,29 @@ namespace Trip.Domain.States;
 
 public abstract class TripState
 {
+    public static TripState Requested => TripStateFactory.Instance.Requested;
     public static TripState SearchingDriver => TripStateFactory.Instance.SearchingDriver;
     public static TripState DriverAccepted => TripStateFactory.Instance.DriverAccepted;
     public static TripState DriverArrived => TripStateFactory.Instance.DriverArrived;
     public static TripState InProgress => TripStateFactory.Instance.InProgress;
+    public static TripState PaymentPending => TripStateFactory.Instance.PaymentPending;
+    public static TripState Paid => TripStateFactory.Instance.Paid;
+    public static TripState PaymentFailed => TripStateFactory.Instance.PaymentFailed;
     public static TripState Completed => TripStateFactory.Instance.Completed;
     public static TripState Cancelled => TripStateFactory.Instance.Cancelled;
     public static TripState NoDriverFound => TripStateFactory.Instance.NoDriverFound;
 
     public abstract TripStatus Status { get; }
+
+    public virtual void ConfirmQuote(Entities.Trip trip)
+    {
+        throw new InvalidOperationException($"Cannot confirm quote when trip status is '{trip.Status}'.");
+    }
+
+    public virtual void RejectQuote(Entities.Trip trip, string? reason = null)
+    {
+        throw new InvalidOperationException($"Cannot reject quote when trip status is '{trip.Status}'.");
+    }
 
     public virtual void AcceptDriver(Entities.Trip trip, long driverId)
     {
@@ -27,6 +41,26 @@ public abstract class TripState
     public virtual void StartTrip(Entities.Trip trip)
     {
         throw new InvalidOperationException($"Cannot start trip when trip status is '{trip.Status}'.");
+    }
+
+    public virtual void DropOff(Entities.Trip trip)
+    {
+        throw new InvalidOperationException($"Cannot drop off rider when trip status is '{trip.Status}'.");
+    }
+
+    public virtual void MarkPaymentSuccessful(Entities.Trip trip, long paymentId)
+    {
+        throw new InvalidOperationException($"Cannot mark payment successful when trip status is '{trip.Status}'.");
+    }
+
+    public virtual void MarkPaymentFailed(Entities.Trip trip, string failureReason)
+    {
+        throw new InvalidOperationException($"Cannot mark payment failed when trip status is '{trip.Status}'.");
+    }
+
+    public virtual void RetryPayment(Entities.Trip trip)
+    {
+        throw new InvalidOperationException($"Cannot retry payment when trip status is '{trip.Status}'.");
     }
 
     public virtual void CompleteTrip(Entities.Trip trip)
@@ -46,4 +80,3 @@ public abstract class TripState
 
     public static TripState FromStatus(TripStatus status) => TripStateFactory.Instance.GetState(status);
 }
-

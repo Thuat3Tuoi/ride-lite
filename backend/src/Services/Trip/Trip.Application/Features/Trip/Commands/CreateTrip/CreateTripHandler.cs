@@ -57,7 +57,8 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
             command.DropoffAddress,
             command.DropoffLatitude,
             command.DropoffLongitude,
-            authoritativeCost
+            authoritativeCost,
+            command.AutoConfirmQuote
         );
 
         await _tripRepository.AddAsync(trip, cancellationToken);

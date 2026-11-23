@@ -25,7 +25,7 @@ public sealed class CancelTripHandler : ICommandHandler<CancelTripCommand, Cance
             throw new AppException(TripErrors.NotFound);
         }
 
-        if (trip.Status == TripStatus.COMPLETED)
+        if (trip.Status == TripStatus.COMPLETED || trip.Status == TripStatus.PAID)
         {
             throw new AppException(TripErrors.AlreadyCompleted);
         }
