@@ -36,6 +36,7 @@ ride-lite/
 │   │       ├── MatchingPricing/                        # Dịch vụ Ghép tài xế & Giá (Port 5002)
 │   │       └── Payment/                                # Dịch vụ Thanh toán & Hoàn tiền (Port 5003)
 │   ├── tests/                                          # 9 dự án kiểm thử xUnit (499 test cases passed 100%)
+│   ├── RideLite_Backend.postman_collection.json        # Collection Postman HỢP NHẤT toàn bộ backend (Gateway, Trip, Matching, Payment)
 │   ├── Trip_Service.postman_collection.json            # Collection Postman cho Trip Service
 │   ├── Matching_Pricing_Service.postman_collection.json# Collection Postman cho Matching & Pricing Service
 │   └── Payment_Service.postman_collection.json         # Collection Postman cho Payment Service
@@ -143,7 +144,9 @@ dotnet run --project src/Gateway/ApiGateway/ApiGateway.csproj --launch-profile h
 
 ### Tài liệu OpenAPI & Postman:
 - **OpenAPI JSON**: Truy cập `<service-url>/openapi/v1.json` khi chạy ở profile `http` (môi trường Development).
-- **Postman Collections**: Import 3 tệp collection có sẵn trong thư mục `backend/` để test toàn diện các luồng nghiệp vụ.
+- **Postman Collections**: Thư mục `backend/` cung cấp sẵn:
+  - `RideLite_Backend.postman_collection.json`: Bộ sưu tập **HỢP NHẤT** toàn bộ 4 dịch vụ (Gateway & Health Checks, Trip, Matching-Pricing, Payment) với biến `baseUrl` mặc định là `http://localhost:5000` (API Gateway).
+  - 3 collection riêng lẻ (`Trip_Service`, `Matching_Pricing_Service`, `Payment_Service`) để kiểm thử độc lập từng microservice.
 
 ---
 

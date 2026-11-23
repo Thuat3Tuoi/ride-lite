@@ -26,6 +26,7 @@ ride-lite/
 │   │       ├── MatchingPricing/                        # Dịch vụ Ghép tài xế & Định giá cước (Port 5002)
 │   │       └── Payment/                                # Dịch vụ Thanh toán, Hoàn tiền, Sổ cái (Port 5003)
 │   ├── tests/                                          # 9 dự án Unit & Integration tests (241 test cases)
+│   ├── RideLite_Backend.postman_collection.json        # Postman collection HỢP NHẤT toàn bộ backend (Gateway, Trip, Matching, Payment)
 │   ├── Trip_Service.postman_collection.json            # Postman collection test API Trip
 │   ├── Matching_Pricing_Service.postman_collection.json# Postman collection test API Matching & Pricing
 │   └── Payment_Service.postman_collection.json         # Postman collection test API Payment
@@ -297,22 +298,24 @@ Khi chạy ở môi trường `Development`, từng microservice cung cấp tài
 - Payment Service: <http://localhost:5003/openapi/v1.json>
 
 ### 6.3. Kiểm thử API bằng Postman Collection
-Dự án đã đính kèm sẵn 3 bộ sưu tập Postman hoàn chỉnh ngay trong thư mục `backend/`:
-1. `Trip_Service.postman_collection.json`: Tạo Rider, quản lý hồ sơ, tạo Trip, cập nhật tài xế đón, bắt đầu chuyến, hoàn tất chuyến, hủy chuyến.
-2. `Matching_Pricing_Service.postman_collection.json`: Tạo Driver, cập nhật vị trí, tìm tài xế lân cận, gán cuốc (assignment), chấp nhận/từ chối cuốc, ước tính cước phí (pricing estimate).
-3. `Payment_Service.postman_collection.json`: Quản lý Payment Provider, Phương thức thanh toán, Tạo giao dịch thanh toán, Xử lý giao dịch, Hoàn tiền (Refund), Xem sổ cái (Ledger entries).
+Dự án đã đính kèm sẵn các bộ sưu tập Postman hoàn chỉnh ngay trong thư mục `backend/`:
+
+1. **`RideLite_Backend.postman_collection.json` (Khuyên dùng)**:
+   - Bộ sưu tập **HỢP NHẤT** toàn bộ 4 dịch vụ với biến `baseUrl` mặc định trỏ vào API Gateway (`http://localhost:5000`).
+   - Phân chia thành 4 thư mục rõ ràng:
+     - `00. API Gateway & Health Checks`: Kiểm tra Gateway và định tuyến health của 3 microservice.
+     - `01. Trip Service`: Quản lý Rider và chu trình trạng thái chuyến đi.
+     - `02. Matching & Pricing Service`: Quản lý Driver, GPS PostGIS, Gán cuốc và Chiến lược định giá.
+     - `03. Payment Service`: Cổng thanh toán, phương thức, thanh toán, hoàn tiền và sổ cái kế toán.
+2. **Các collection riêng lẻ**:
+   - `Trip_Service.postman_collection.json`: Kiểm thử riêng biệt Trip Service (`http://localhost:5001`).
+   - `Matching_Pricing_Service.postman_collection.json`: Kiểm thử riêng biệt Matching & Pricing Service (`http://localhost:5002`).
+   - `Payment_Service.postman_collection.json`: Kiểm thử riêng biệt Payment Service (`http://localhost:5003`).
 
 **Cách sử dụng:**
-1. Mở Postman -> Chọn **Import** -> Kéo thả 3 tệp `.json` trên vào Postman.
-2. Mỗi collection đã cấu hình sẵn biến môi trường `baseUrl`:
-   - Trip: `http://localhost:5001`
-   - Matching & Pricing: `http://localhost:5002`
-   - Payment: `http://localhost:5003`
-3. Tiến hành gọi thử các request trong collection theo thứ tự từ trên xuống dưới.
-
-> [!TIP]
-> **Kiểm thử thông qua API Gateway (Single Entry Point)**:
-> Bạn có thể đặt `baseUrl` là `http://localhost:5000` (cổng của ApiGateway) cho bất kỳ collection nào để kiểm thử qua Gateway. Do hệ thống đã áp dụng tiền tố chuẩn `api/{service}`, API Gateway sẽ định tuyến trực tiếp và trong suốt tới đúng microservice tương ứng!
+1. Mở Postman -> Chọn **Import** -> Kéo thả tệp `RideLite_Backend.postman_collection.json` (hoặc các collection riêng lẻ) vào Postman.
+2. Với collection hợp nhất, biến môi trường `baseUrl` mặc định là `http://localhost:5000` (API Gateway). Bạn có thể kiểm thử toàn bộ hệ thống thông qua một cổng duy nhất!
+3. Tiến hành gọi thử các request theo thứ tự, các biến (`riderId`, `tripId`, `driverId`, `paymentId`...) sẽ được script tự động lưu lại để dùng cho các request tiếp theo.
 
 ---
 
