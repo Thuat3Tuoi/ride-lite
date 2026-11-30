@@ -1,5 +1,4 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
+﻿using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
@@ -11,11 +10,10 @@ namespace Trip.Infrastructure.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<DateTimeOffset>(
-                name: "QuoteConfirmedAt",
-                table: "trips",
-                type: "timestamp with time zone",
-                nullable: true);
+            // Older Docker databases already have the column under a different migration ID.
+            migrationBuilder.Sql("""
+                ALTER TABLE trips ADD COLUMN IF NOT EXISTS "QuoteConfirmedAt" timestamp with time zone;
+                """);
         }
 
         /// <inheritdoc />

@@ -37,8 +37,7 @@ ride-lite/
 │   │       └── Payment/                                # Dịch vụ Thanh toán & Hoàn tiền (Port 5003)
 │   └── tests/                                          # Các dự án kiểm thử xUnit
 ├── postman/
-│   ├── RideLite_Backend.postman_collection.json        # Collection tổng hợp qua Gateway
-│   └── services/                                       # Collection riêng của Trip, MatchingPricing và Payment
+│   └── RideLite_Backend.postman_collection.json        # Collection tổng hợp qua Gateway
 ├── docs/                                               # Thư mục chứa toàn bộ văn bản và tài liệu dự án
 │   ├── README.md                                       # Danh mục và tóm tắt tài liệu
 │   ├── BAO_CAO_DOI_CHIEU_YEU_CAU.md                   # Báo cáo đối chiếu yêu cầu kiến trúc & mã nguồn
@@ -72,6 +71,8 @@ docker compose up -d --build
 # 3. Kiểm tra danh sách container
 docker compose ps
 ```
+
+Với volume PostgreSQL đã có dữ liệu, áp dụng migration Trip ở bước 3 trước khi chạy phiên bản mới. Khi chạy migration từ máy host, đặt `ConnectionStrings__Database` tới database `ridelite_trip` qua cổng PostgreSQL đã ánh xạ trong Compose.
 
 ---
 
@@ -146,7 +147,6 @@ dotnet run --project src/Gateway/ApiGateway/ApiGateway.csproj --launch-profile h
 - **API công khai** dùng prefix `/api` khi gọi Gateway. Gateway bỏ prefix trước khi chuyển request xuống service. [Bảng định tuyến API RideLite](docs/API-PRESERVE-PATH.md)
 - **Postman Collections** nằm trong thư mục `postman/`.
   - `RideLite_Backend.postman_collection.json`: Bộ sưu tập **HỢP NHẤT** toàn bộ 4 dịch vụ (Gateway & Health Checks, Trip, Matching-Pricing, Payment) với biến `baseUrl` mặc định là `http://localhost:5000` (API Gateway).
-  - `postman/services/` chứa ba collection gọi trực tiếp từng microservice.
 
 ---
 
@@ -163,7 +163,7 @@ dotnet run --project src/Gateway/ApiGateway/ApiGateway.csproj --launch-profile h
 
 Tiền mặt có sẵn mặc định. Ba phương thức online xuất hiện sau khi cấu hình SePay Sandbox. Bật các phương thức tương ứng trên merchant Sandbox. API chỉ cho phép tạo thanh toán bằng bốn lựa chọn trong bảng. Những giao dịch đã tạo bằng lựa chọn SePay gộp vẫn dùng mã hóa đơn cũ để tiếp tục hoặc nhận IPN.
 
-Trong Postman, mở thư mục **07. SePay Sandbox**, điền `sepayTripId` và `sepayTripFare` của chuyến đang ở `PAYMENT_PENDING`, rồi chọn một request tạo thanh toán. Collection lưu link checkout và ID giao dịch để dùng ở các bước sau. [Collection tổng hợp](postman/RideLite_Backend.postman_collection.json) · [Collection Payment Service](postman/services/Payment_Service.postman_collection.json)
+Trong Postman, mở thư mục **07. SePay Sandbox**, điền `sepayTripId` của chuyến đang ở `IN_PROGRESS`, rồi chọn một request trả khách theo phương thức cần thử. Collection lưu link checkout và ID giao dịch để dùng ở các bước sau. [Collection tổng hợp](postman/RideLite_Backend.postman_collection.json)
 
 Migration lưu mã phương thức và mã nhà cung cấp trên từng giao dịch rồi xóa `payment_methods`, `payment_options` và `payment_providers`. Client cũ cần chuyển từ `paymentOptionId` sang `paymentMethod` và bỏ `providerId`. Migration xóa danh mục hỗ trợ nâng cấp một chiều. [Các phương thức SePay hỗ trợ](https://developer.sepay.vn/vi/cong-thanh-toan/gioi-thieu)
 
@@ -174,16 +174,18 @@ Migration lưu mã phương thức và mã nhà cung cấp trên từng giao d�
 | `SEPAY_SANDBOX_IPN_SECRET_KEY` | `Checkout__IpnSecretKey` | Secret Key do bạn đặt trong cấu hình IPN của SePay |
 | `SEPAY_SANDBOX_PUBLIC_BASE_URL` | `Checkout__PublicBaseUrl` | Địa chỉ gốc công khai của Gateway, ví dụ `https://ridelite.example.com` |
 
-Khi chạy trực tiếp, đặt thêm `Checkout__TripServiceUrl` nếu Trip Service dùng địa chỉ khác `http://localhost:5001`.
+Khi chạy trực tiếp với cổng khác mặc định, đặt `Services__MatchingPricingUrl` và `Services__PaymentUrl` trên Trip, `DriverMatching__TripServiceUrl` trên MatchingPricing và `Checkout__TripServiceUrl` trên Payment. Mặc định Trip dùng cổng `5001`, MatchingPricing dùng `5002` và Payment dùng `5003`.
 
-1. Sau khi trả khách, chuyến ở trạng thái `PAYMENT_PENDING`. Gọi `GET /api/payment-methods` để lấy mã của phương thức đang dùng được.
-2. Gọi `POST /api/payments` với `tripId`, `paymentMethod`, `amount` bằng cước chuyến và `idempotencyKey` riêng cho lần thanh toán.
-3. Với **tiền mặt**, sau khi đã thu tiền, backend gọi trực tiếp `POST /payments/{id}/confirm-cash` trên Payment Service nội bộ (cổng `5003` khi chạy ở máy local).
+1. Lấy phương thức đang khả dụng từ `GET /api/payment-methods`. Khi trả khách, gửi `POST /api/trips/{id}/dropoff` kèm `{"paymentMethod":"BANK_TRANSFER"}` hoặc mã phương thức đã chọn. Bỏ body để dùng tiền mặt (`CASH`).
+2. Trip lưu trạng thái `PAYMENT_PENDING`, yêu cầu Payment tạo giao dịch bằng cước đã lưu, rồi trả về `paymentId` và `checkoutUrl` nếu thanh toán online. Khi gặp `503`, gửi lại `dropoff` để tiếp tục cùng lần thanh toán.
+3. Với **tiền mặt**, sau khi đã thu tiền, gọi trực tiếp `POST /payments/{paymentId}/confirm-cash` trên Payment Service nội bộ (cổng `5003` khi chạy ở máy local).
 4. Với **QR ngân hàng**, **Thẻ quốc tế** hoặc **QR NAPAS**, mở `checkoutUrl` trong trình duyệt trên cùng địa chỉ Gateway. Form gửi tới SePay Sandbox có trường `payment_method` đã ký để mở thẳng phương thức khách vừa chọn.
 5. Cổng SePay chuyển trình duyệt về `GET /api/payments/{id}` để xem trạng thái. Payment Service ghi nhận thành công khi nhận IPN `ORDER_PAID` hợp lệ và đối chiếu đúng mã hóa đơn, phương thức, số tiền và tiền tệ. Nếu vừa quay về mà trạng thái còn `Pending`, tải lại trạng thái sau khi IPN được gửi tới.
 6. Khi xác nhận thành công, Payment gọi `POST /trips/{id}/mark-paid` trực tiếp trên Trip Service. Chỉ khi Trip có trạng thái `PAID` cùng ID thanh toán hợp lệ, client mới gọi `POST /api/trips/{id}/complete` để kết thúc chuyến.
 
 API `cancel` của Payment hỗ trợ hủy giao dịch tiền mặt đang chờ thu. Hóa đơn SePay có thể vẫn thanh toán được tại cổng nên API trả `409` nếu yêu cầu hủy tại RideLite. Mở lại `checkoutUrl` của giao dịch đang chờ để tiếp tục thanh toán.
+
+Chuyến cũ đã ở `PAYMENT_PENDING` trước migration có thể tiếp tục qua `POST /api/payments` với `tripId`, `paymentMethod` và `amount` bằng cước chuyến.
 
 API hoàn tiền yêu cầu giao dịch gốc ở `Succeeded` và số tiền còn đủ sau khi trừ các khoản hoàn đang chờ, đang xử lý hoặc đã thành công. Hồ sơ hoàn tiền và bút toán sử dụng các API nghiệp vụ riêng. Việc chuyển tiền hoàn qua SePay và ghi sổ tự động chưa được tích hợp.
 

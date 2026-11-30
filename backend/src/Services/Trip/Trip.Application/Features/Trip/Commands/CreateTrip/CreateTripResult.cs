@@ -13,6 +13,7 @@ public sealed record CreateTripResult(
     decimal Cost,
     string Status,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt
+    DateTimeOffset UpdatedAt,
+    bool DispatchPending = false
 );
 

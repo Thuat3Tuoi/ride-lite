@@ -6,7 +6,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using System.Net;
+using System.Net.Http.Json;
+using Trip.Application.Abstractions.Payment;
 using Trip.Infrastructure.Data.DataContext;
+using Trip.Infrastructure.Services.Pricing;
 using TripEntity = Trip.Domain.Entities.Trip;
 
 namespace Trip.Integration.Tests.Infrastructure;
@@ -24,6 +28,11 @@ public sealed class TripApiFactory : WebApplicationFactory<Program>
     {
         builder.ConfigureTestServices(services =>
         {
+            services.AddHttpClient(nameof(MatchingPricingClient))
+                .ConfigurePrimaryHttpMessageHandler(() => new ServiceStub());
+            services.AddHttpClient(nameof(ITripPaymentClient))
+                .ConfigurePrimaryHttpMessageHandler(() => new ServiceStub());
+
             services.RemoveAll<IDbContextOptionsConfiguration<ApplicationDbContext>>();
             services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
             services.RemoveAll<DbContextOptions>();
@@ -32,6 +41,42 @@ public sealed class TripApiFactory : WebApplicationFactory<Program>
             services.AddDbContext<ApplicationDbContext>(options =>
                 options.UseSqlite(_connection).ReplaceService<IModelCustomizer, SqliteTripModelCustomizer>());
         });
+    }
+
+    private sealed class ServiceStub : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            switch (request.RequestUri!.AbsolutePath)
+            {
+                case "/price-estimates":
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = JsonContent.Create(new { fare = 42000.5m, currency = "VND" })
+                    };
+                case "/payment-methods" when request.Method == HttpMethod.Get:
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = JsonContent.Create(new[] { new { code = "CASH" }, new { code = "BANK_TRANSFER" } })
+                    };
+                case "/payments":
+                    var checkout = await request.Content!.ReadFromJsonAsync<Checkout>(cancellationToken);
+                    return new HttpResponseMessage(HttpStatusCode.Created)
+                    {
+                        Content = JsonContent.Create(new
+                        {
+                            id = 123L, checkout!.TripId, checkout.PaymentMethod, checkout.Amount, status = "Pending"
+                        })
+                    };
+                default:
+                    return new HttpResponseMessage(request.RequestUri.AbsolutePath.StartsWith("/internal/dispatch/")
+                        ? HttpStatusCode.NoContent
+                        : HttpStatusCode.NotFound);
+            }
+        }
+
+        private sealed record Checkout(long TripId, string PaymentMethod, decimal Amount);
     }
 
     public async Task InitializeDatabaseAsync()

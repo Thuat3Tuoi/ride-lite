@@ -49,7 +49,7 @@ public sealed class TripsControllerTests
         Assert.Equal(riderId, result.RiderId);
         Assert.Equal("REQUESTED", result.Status);
         // Persisted price MUST be authoritative from PricingService, not 1000m!
-        Assert.True(result.Cost >= 15000m);
+        Assert.Equal(42001m, result.Cost);
     }
 
     [Fact]
@@ -112,6 +112,9 @@ public sealed class TripsControllerTests
 
         var droppedOff = await client.PostAsJsonAsync($"/trips/{tripId}/dropoff", new { });
         Assert.Equal(HttpStatusCode.OK, droppedOff.StatusCode);
+        var checkout = await droppedOff.Content.ReadFromJsonAsync<
+            Trip.Application.Features.Trip.Commands.DropOffTrip.DropOffTripResult>();
+        Assert.Equal(123L, checkout!.PaymentId);
         var unpaidCompletion = await client.PostAsJsonAsync($"/trips/{tripId}/complete", new { });
         Assert.Equal(HttpStatusCode.BadRequest, unpaidCompletion.StatusCode);
 
@@ -213,8 +216,15 @@ public sealed class TripsControllerTests
         await client.PostAsJsonAsync($"/trips/{trip.Id}/driver-arrived", new { });
         await client.PostAsJsonAsync($"/trips/{trip.Id}/start", new { });
 
+        var unavailableMethod = await client.PostAsJsonAsync($"/trips/{trip.Id}/dropoff",
+            new { paymentMethod = "CARD" });
+        Assert.Equal(HttpStatusCode.BadRequest, unavailableMethod.StatusCode);
+        var stillInProgress = await client.GetFromJsonAsync<TripResponse>($"/trips/{trip.Id}");
+        Assert.Equal("IN_PROGRESS", stillInProgress!.Status);
+
         // dropoff -> PAYMENT_PENDING
-        var dropoffResp = await client.PostAsJsonAsync($"/trips/{trip.Id}/dropoff", new { });
+        var dropoffResp = await client.PostAsJsonAsync($"/trips/{trip.Id}/dropoff",
+            new { paymentMethod = "BANK_TRANSFER" });
         Assert.Equal(HttpStatusCode.OK, dropoffResp.StatusCode);
 
         // mark-paid -> PAID
@@ -279,6 +289,6 @@ public sealed class TripsControllerTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<Trip.Application.Features.Trip.Queries.GetTripQuote.GetTripQuoteResult>();
         Assert.NotNull(result);
-        Assert.True(result.EstimatedFare >= 15000m);
+        Assert.Equal(42001m, result.EstimatedFare);
     }
 }

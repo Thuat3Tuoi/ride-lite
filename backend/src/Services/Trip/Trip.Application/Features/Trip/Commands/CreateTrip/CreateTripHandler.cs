@@ -12,15 +12,18 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
     private readonly ITripRepository _tripRepository;
     private readonly IRiderRepository _riderRepository;
     private readonly IPricingService _pricingService;
+    private readonly ITripMatchingClient _matchingClient;
 
     public CreateTripHandler(
         ITripRepository tripRepository,
         IRiderRepository riderRepository,
-        IPricingService pricingService)
+        IPricingService pricingService,
+        ITripMatchingClient matchingClient)
     {
         _tripRepository = tripRepository;
         _riderRepository = riderRepository;
         _pricingService = pricingService;
+        _matchingClient = matchingClient;
     }
 
     public async Task<CreateTripResult> HandleAsync(
@@ -64,6 +67,21 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
         await _tripRepository.AddAsync(trip, cancellationToken);
         await _tripRepository.SaveChangesAsync(cancellationToken);
 
+        var dispatchPending = false;
+        if (command.AutoConfirmQuote)
+        {
+            try
+            {
+                await _matchingClient.StartMatchingAsync(trip.Id, cancellationToken);
+                await _tripRepository.ReloadAsync(trip, cancellationToken);
+            }
+            catch (AppException exception) when (exception.Error == TripErrors.MatchingPricingUnavailable)
+            {
+                // Keep the saved trip ID available for a retry via confirm-quote.
+                dispatchPending = true;
+            }
+        }
+
         return new CreateTripResult(
             trip.Id,
             trip.DriverId,
@@ -77,7 +95,8 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
             trip.Cost,
             trip.Status.ToString(),
             trip.CreatedAt,
-            trip.UpdatedAt
+            trip.UpdatedAt,
+            dispatchPending
         );
     }
 }

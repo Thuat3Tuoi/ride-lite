@@ -1,45 +1,69 @@
 using BuildingBlocks.SharedKernel.Exceptions;
 using Trip.Application.Abstractions.Data;
 using Trip.Application.Abstractions.Messaging;
+using Trip.Application.Abstractions.Payment;
+using Trip.Domain.Enumerators;
 using Trip.Domain.Errors;
 
 namespace Trip.Application.Features.Trip.Commands.DropOffTrip;
 
-public sealed class DropOffTripHandler : ICommandHandler<DropOffTripCommand, DropOffTripResult>
+public sealed class DropOffTripHandler(
+    ITripRepository tripRepository,
+    ITripPaymentClient paymentClient
+) : ICommandHandler<DropOffTripCommand, DropOffTripResult>
 {
-    private readonly ITripRepository _tripRepository;
-
-    public DropOffTripHandler(ITripRepository tripRepository)
-    {
-        _tripRepository = tripRepository;
-    }
-
     public async Task<DropOffTripResult> HandleAsync(
         DropOffTripCommand command,
         CancellationToken cancellationToken = default)
     {
-        var trip = await _tripRepository.GetByIdAsync(command.TripId, cancellationToken);
-        if (trip is null)
+        var method = TripPaymentMethods.Normalize(command.PaymentMethod);
+        if (method == string.Empty)
         {
-            throw new AppException(TripErrors.NotFound);
+            throw new AppException(TripErrors.InvalidPaymentMethod);
         }
 
-        try
+        var trip = await tripRepository.GetByIdAsync(command.TripId, cancellationToken)
+            ?? throw new AppException(TripErrors.NotFound);
+
+        if (trip.DroppedOffAt is null)
         {
-            trip.DropOff();
+            if (trip.Status != TripStatus.IN_PROGRESS)
+            {
+                throw new AppException(TripErrors.InvalidStatusTransition);
+            }
+
+            if (method is not null && !await paymentClient.IsMethodAvailableAsync(method, cancellationToken))
+            {
+                throw new AppException(TripErrors.InvalidPaymentMethod);
+            }
+
+            trip.DropOff(method ?? TripPaymentMethods.Cash);
+
+            // Payment reads the saved fare and status back from Trip Service.
+            await tripRepository.SaveChangesAsync(cancellationToken);
         }
-        catch (InvalidOperationException)
+        else if (method is not null && trip.PaymentMethod is not null && method != trip.PaymentMethod)
         {
-            throw new AppException(TripErrors.InvalidStatusTransition);
+            throw new AppException(TripErrors.PaymentCheckoutConflict);
         }
 
-        await _tripRepository.SaveChangesAsync(cancellationToken);
+        var paymentId = trip.PaymentId;
+        string? checkoutUrl = null;
+        if (trip.Status == TripStatus.PAYMENT_PENDING && trip.PaymentAttemptId is Guid attemptId)
+        {
+            var checkout = await paymentClient.StartCheckoutAsync(
+                trip.Id, trip.PaymentMethod!, trip.Cost, attemptId, cancellationToken);
+            paymentId = checkout.PaymentId;
+            checkoutUrl = checkout.GetCheckoutUrl(trip.PaymentMethod);
+        }
 
         return new DropOffTripResult(
             trip.Id,
             trip.Status.ToString(),
             trip.DroppedOffAt!.Value,
-            trip.UpdatedAt
+            trip.UpdatedAt,
+            paymentId,
+            checkoutUrl
         );
     }
 }

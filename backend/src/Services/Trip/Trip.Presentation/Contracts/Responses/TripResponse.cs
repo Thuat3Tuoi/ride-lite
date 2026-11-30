@@ -20,6 +20,7 @@ public sealed record TripResponse(
     DateTimeOffset? CompletedAt = null,
     DateTimeOffset? CancelledAt = null,
     string? CancelledBy = null,
-    string? CancelReason = null
+    string? CancelReason = null,
+    bool? DispatchPending = null
 );
 

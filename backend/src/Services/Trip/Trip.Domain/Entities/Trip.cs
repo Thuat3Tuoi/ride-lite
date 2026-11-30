@@ -27,6 +27,8 @@ public sealed class Trip
     public DateTimeOffset? CompletedAt { get; private set; }
     public DateTimeOffset? PaidAt { get; private set; }
     public long? PaymentId { get; private set; }
+    public string? PaymentMethod { get; private set; }
+    public Guid? PaymentAttemptId { get; private set; }
     public string? PaymentFailureReason { get; private set; }
     public DateTimeOffset? CancelledAt { get; private set; }
     public CancelledBy? CancelledBy { get; private set; }
@@ -113,9 +115,14 @@ public sealed class Trip
         State.StartTrip(this);
     }
 
-    public void DropOff()
+    public void DropOff(string? paymentMethod = null)
     {
         State.DropOff(this);
+        PaymentMethod = paymentMethod;
+        if (paymentMethod is not null)
+        {
+            PaymentAttemptId = Guid.NewGuid();
+        }
     }
 
     public void MarkPaymentSuccessful(long paymentId)
@@ -131,6 +138,10 @@ public sealed class Trip
     public void RetryPayment()
     {
         State.RetryPayment(this);
+        if (PaymentMethod is not null)
+        {
+            PaymentAttemptId = Guid.NewGuid();
+        }
     }
 
     public void CompleteTrip()

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Trip.Application.Abstractions.Messaging;
 using Trip.Application.Features.Trip.Commands.AcceptTripDriver;
 using Trip.Application.Features.Trip.Commands.CancelTrip;
@@ -33,6 +34,7 @@ public sealed class TripsController : ControllerBase
     [ProducesResponseType(typeof(TripResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<TripResponse>> Create(
         [FromBody] CreateTripRequest request,
         [FromServices] ICommandHandler<CreateTripCommand, CreateTripResult> handler,
@@ -65,7 +67,8 @@ public sealed class TripsController : ControllerBase
             result.Cost,
             result.Status,
             result.CreatedAt,
-            result.UpdatedAt
+            result.UpdatedAt,
+            DispatchPending: result.DispatchPending ? true : null
         );
 
         return Created(Url.Action(nameof(GetById), new { id = result.Id }), response);
@@ -74,6 +77,7 @@ public sealed class TripsController : ControllerBase
     [HttpPost("~/trip-quotes")]
     [ProducesResponseType(typeof(GetTripQuoteResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<GetTripQuoteResult>> GetQuote(
         [FromBody] TripQuoteRequest request,
         [FromServices] IQueryHandler<GetTripQuoteQuery, GetTripQuoteResult> handler,
@@ -94,6 +98,8 @@ public sealed class TripsController : ControllerBase
     [ProducesResponseType(typeof(ConfirmTripQuoteResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> ConfirmQuote(
         long id,
         [FromServices] ICommandHandler<ConfirmTripQuoteCommand, ConfirmTripQuoteResult> handler,
@@ -216,12 +222,15 @@ public sealed class TripsController : ControllerBase
     [ProducesResponseType(typeof(DropOffTripResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> DropOff(
         long id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DropOffTripRequest? request,
         [FromServices] ICommandHandler<DropOffTripCommand, DropOffTripResult> handler,
         CancellationToken cancellationToken)
     {
-        var command = new DropOffTripCommand(id);
+        var command = new DropOffTripCommand(id, request?.PaymentMethod);
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
@@ -263,6 +272,8 @@ public sealed class TripsController : ControllerBase
     [ProducesResponseType(typeof(RetryTripPaymentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> RetryPayment(
         long id,
         [FromServices] ICommandHandler<RetryTripPaymentCommand, RetryTripPaymentResult> handler,

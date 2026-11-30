@@ -40,7 +40,7 @@ public class TripHandlerTests
         var rider = await SeedRiderAsync();
         _pricingService.FixedFare = 85000m;
 
-        var handler = new CreateTripHandler(_tripRepo, _riderRepo, _pricingService);
+        var handler = new CreateTripHandler(_tripRepo, _riderRepo, _pricingService, new FakeTripServiceClients());
         var command = new CreateTripCommand(
             RiderId: rider.Id,
             PickupAddress: "Ben Thanh, District 1, HCMC",
@@ -68,7 +68,7 @@ public class TripHandlerTests
         var rider = await SeedRiderAsync();
         _pricingService.FixedFare = 85000m;
 
-        var handler = new CreateTripHandler(_tripRepo, _riderRepo, _pricingService);
+        var handler = new CreateTripHandler(_tripRepo, _riderRepo, _pricingService, new FakeTripServiceClients());
         var command = new CreateTripCommand(
             RiderId: rider.Id,
             PickupAddress: "Ben Thanh, District 1, HCMC",
@@ -88,7 +88,7 @@ public class TripHandlerTests
     [Fact]
     public async Task CreateTrip_WhenRiderNotFound_ShouldThrowNotFound()
     {
-        var handler = new CreateTripHandler(_tripRepo, _riderRepo, _pricingService);
+        var handler = new CreateTripHandler(_tripRepo, _riderRepo, _pricingService, new FakeTripServiceClients());
         var command = new CreateTripCommand(
             RiderId: 9999,
             PickupAddress: "Ben Thanh, District 1, HCMC",
@@ -300,7 +300,7 @@ public class TripHandlerTests
     [InlineData(10.77, -181)]
     public async Task CreateTrip_WithInvalidCoordinates_ShouldThrowInvalidCoordinates(decimal lat, decimal lng)
     {
-        var rawHandler = new CreateTripHandler(_tripRepo, _riderRepo, _pricingService);
+        var rawHandler = new CreateTripHandler(_tripRepo, _riderRepo, _pricingService, new FakeTripServiceClients());
         var handler = new ValidationCommandHandlerDecorator<CreateTripCommand, CreateTripResult>(
             rawHandler,
             new CreateTripCommandValidator());
@@ -324,7 +324,7 @@ public class TripHandlerTests
     [InlineData("   ")]
     public async Task CreateTrip_WithEmptyAddress_ShouldThrowInvalidCoordinates(string emptyAddress)
     {
-        var rawHandler = new CreateTripHandler(_tripRepo, _riderRepo, _pricingService);
+        var rawHandler = new CreateTripHandler(_tripRepo, _riderRepo, _pricingService, new FakeTripServiceClients());
         var handler = new ValidationCommandHandlerDecorator<CreateTripCommand, CreateTripResult>(
             rawHandler,
             new CreateTripCommandValidator());

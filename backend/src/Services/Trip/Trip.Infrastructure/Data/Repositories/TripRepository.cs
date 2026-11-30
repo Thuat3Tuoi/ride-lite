@@ -1,6 +1,8 @@
+using BuildingBlocks.SharedKernel.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Trip.Application.Abstractions.Data;
 using Trip.Domain.Enumerators;
+using Trip.Domain.Errors;
 using Trip.Infrastructure.Data.DataContext;
 using TripEntity = Trip.Domain.Entities.Trip;
 
@@ -81,7 +83,17 @@ public sealed class TripRepository : ITripRepository
     public async Task SaveChangesAsync(
         CancellationToken cancellationToken = default)
     {
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new AppException(TripErrors.ConcurrentStatusChange);
+        }
     }
+
+    public Task ReloadAsync(TripEntity trip, CancellationToken cancellationToken) =>
+        _context.Entry(trip).ReloadAsync(cancellationToken);
 }
 

@@ -32,5 +32,7 @@ public interface ITripRepository
 
     Task SaveChangesAsync(
         CancellationToken cancellationToken = default);
+
+    Task ReloadAsync(TripEntity trip, CancellationToken cancellationToken);
 }
 

@@ -3,7 +3,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Trip.Application;
 using Trip.Application.Abstractions.Data;
-using Trip.Application.Abstractions.Pricing;
 using Trip.Application.Features.Rider.Commands.CreateRider;
 using Trip.Application.Features.Rider.Commands.UpdateRiderProfile;
 using Trip.Application.Features.Rider.Queries.GetRiderById;
@@ -22,7 +21,6 @@ using Trip.Application.Features.Trip.Queries.GetTripsByStatus;
 using Trip.Domain.States;
 using Trip.Infrastructure.Data.DataContext;
 using Trip.Infrastructure.Data.Repositories;
-using Trip.Infrastructure.Services.Pricing;
 
 namespace Trip.Infrastructure;
 
@@ -44,9 +42,6 @@ public static class DependencyInjection
         // Repositories
         services.AddScoped<IRiderRepository, RiderRepository>();
         services.AddScoped<ITripRepository, TripRepository>();
-
-        // Pricing Service
-        services.AddScoped<IPricingService, PricingService>();
 
         // State Factory
         services.AddSingleton<ITripStateFactory, TripStateFactory>();

@@ -1,6 +1,8 @@
 using BuildingBlocks.SharedKernel.Exceptions;
 using Trip.Application.Abstractions.Data;
 using Trip.Application.Abstractions.Messaging;
+using Trip.Application.Abstractions.Pricing;
+using Trip.Domain.Enumerators;
 using Trip.Domain.Errors;
 
 namespace Trip.Application.Features.Trip.Commands.ConfirmTripQuote;
@@ -8,10 +10,12 @@ namespace Trip.Application.Features.Trip.Commands.ConfirmTripQuote;
 public sealed class ConfirmTripQuoteHandler : ICommandHandler<ConfirmTripQuoteCommand, ConfirmTripQuoteResult>
 {
     private readonly ITripRepository _tripRepository;
+    private readonly ITripMatchingClient _matchingClient;
 
-    public ConfirmTripQuoteHandler(ITripRepository tripRepository)
+    public ConfirmTripQuoteHandler(ITripRepository tripRepository, ITripMatchingClient matchingClient)
     {
         _tripRepository = tripRepository;
+        _matchingClient = matchingClient;
     }
 
     public async Task<ConfirmTripQuoteResult> HandleAsync(
@@ -24,16 +28,25 @@ public sealed class ConfirmTripQuoteHandler : ICommandHandler<ConfirmTripQuoteCo
             throw new AppException(TripErrors.NotFound);
         }
 
-        try
+        if (trip.Status is not (TripStatus.SEARCHING_DRIVER or TripStatus.NO_DRIVER_FOUND))
         {
-            trip.ConfirmQuote();
-        }
-        catch (InvalidOperationException)
-        {
-            throw new AppException(TripErrors.InvalidStatusTransition);
+            try
+            {
+                trip.ConfirmQuote();
+            }
+            catch (InvalidOperationException)
+            {
+                throw new AppException(TripErrors.InvalidStatusTransition);
+            }
+
+            await _tripRepository.SaveChangesAsync(cancellationToken);
         }
 
-        await _tripRepository.SaveChangesAsync(cancellationToken);
+        if (trip.Status == TripStatus.SEARCHING_DRIVER)
+        {
+            await _matchingClient.StartMatchingAsync(trip.Id, cancellationToken);
+            await _tripRepository.ReloadAsync(trip, cancellationToken);
+        }
 
         return new ConfirmTripQuoteResult(
             trip.Id,

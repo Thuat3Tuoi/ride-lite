@@ -7,6 +7,7 @@ public interface IPricingService
         decimal pickupLongitude,
         decimal dropoffLatitude,
         decimal dropoffLongitude,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 }
 

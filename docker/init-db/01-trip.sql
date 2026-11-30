@@ -36,6 +36,8 @@ CREATE TABLE trips (
     "CompletedAt" timestamp with time zone,
     "PaidAt" timestamp with time zone,
     "PaymentId" bigint,
+    "PaymentAttemptId" uuid,
+    "PaymentMethod" character varying(32),
     "PaymentFailureReason" character varying(500),
     "CancelledAt" timestamp with time zone,
     "CancelledBy" character varying(32),
@@ -61,7 +63,10 @@ INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('20261123074847_AddTripPaymentLifecycleStates', '10.0.14');
 
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-VALUES ('20261123075750_AddTripQuoteConfirmationLifecycle', '10.0.14');
+VALUES ('20261123075754_AddTripQuoteConfirmationLifecycle', '10.0.14');
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261130151348_AddTripCheckoutAttempt', '10.0.14');
 
 COMMIT;
 

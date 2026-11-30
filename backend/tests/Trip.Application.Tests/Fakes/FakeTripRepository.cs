@@ -55,5 +55,7 @@ public sealed class FakeTripRepository : ITripRepository
         Saved = true;
         return Task.CompletedTask;
     }
+
+    public Task ReloadAsync(TripEntity trip, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 

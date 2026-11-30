@@ -48,6 +48,10 @@ Các route trên cùng một hàng giữ HTTP method và dữ liệu yêu cầu 
 
 Trip actions qua Gateway gồm `confirm-quote`, `reject-quote`, `accept-driver`, `driver-arrived`, `start`, `dropoff`, `payment-failed`, `retry-payment`, `complete`, `cancel` và `no-driver`. Khi gọi `GET /api/trips`, truyền đúng một trong ba bộ lọc. Truy vấn tài xế gần đón khách tiếp tục nhận `radiusKm` và `limit`.
 
+Sau `confirm-quote`, lấy đề xuất tự động qua `GET /api/assignments?tripId={id}`. Nếu tạo chuyến với `autoConfirmQuote: true` và gặp gián đoạn lúc gửi đề xuất, phản hồi tạo chuyến có `dispatchPending: true`. Gọi lại `confirm-quote` với ID đã nhận để gửi đề xuất.
+
+`dropoff` nhận body tùy chọn chứa `paymentMethod`, mặc định là `CASH`, và trả `paymentId` cùng `checkoutUrl` cho giao dịch online đang chờ. Trip kiểm tra phương thức được chọn qua `GET /payment-methods` trên Payment Service trước khi ghi nhận trả khách. Nếu phương thức chưa khả dụng, Trip trả `400` (mã `1011`) và giữ chuyến ở `IN_PROGRESS`. Sau lỗi `503`, gửi lại yêu cầu với cùng chuyến và phương thức.
+
 Các alias nghiệp vụ cũ `/trip/…`, `/matching/…`, `/api/matching-pricing/…` và `/payment/…` chuyển theo cùng bảng. Cột URL mới mô tả URL công khai qua Gateway. Khi gọi trực tiếp service, dùng URL tương ứng đã bỏ `/api`.
 
 ## Mapping Gateway và Controller
@@ -98,7 +102,7 @@ Nguồn cấu hình routing và các cluster. [ApiGateway/appsettings.json](../b
 | HTTP client nội bộ | `Payment.Infrastructure/Services/Trip/PaymentTripClient.cs` |
 | Docker | `docker-compose.yml` |
 | Integration test | `TripsControllerTests.cs`, `RidersControllerTests.cs`, `TripApiFactory.cs`, `PricingControllerTests.cs`, `DriversControllerTests.cs`, `AssignmentsControllerTests.cs`, `PaymentsControllerTests.cs`, `PaymentMethodsControllerTests.cs`, `RefundsControllerTests.cs`, `SePayIpnControllerTests.cs` |
-| Postman | `RideLite_Backend.postman_collection.json`, `Trip_Service.postman_collection.json`, `Matching_Pricing_Service.postman_collection.json`, `Payment_Service.postman_collection.json` |
+| Postman | `postman/RideLite_Backend.postman_collection.json` |
 | Tài liệu | `README.md`, `docs/HUONG_DAN_CAI_DAT.md`, `docs/BAO_CAO_DOI_CHIEU_YEU_CAU.md`, `docs/API-PRESERVE-PATH.md` |
 
 Repo hiện có Gateway, ba service ASP.NET Core và Docker Compose. Phần rà soát HTTP client tìm thấy Payment gọi Trip để đọc cước và cập nhật trạng thái thanh toán. Frontend, Feign, Spring Security, Kubernetes và Ingress nằm ngoài source hiện có.

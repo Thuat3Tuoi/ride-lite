@@ -1,5 +1,9 @@
 using System.Text.Json.Serialization;
+using Trip.Application.Abstractions.Payment;
+using Trip.Application.Abstractions.Pricing;
 using Trip.Infrastructure;
+using Trip.Infrastructure.Services.Payment;
+using Trip.Infrastructure.Services.Pricing;
 using Trip.Presentation.ExceptionHandlers;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -15,6 +19,12 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 // Infrastructure
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddHttpClient<MatchingPricingClient>(client =>
+    ConfigureServiceClient(client, builder.Configuration["Services:MatchingPricingUrl"] ?? "http://localhost:5002"));
+builder.Services.AddScoped<IPricingService>(services => services.GetRequiredService<MatchingPricingClient>());
+builder.Services.AddScoped<ITripMatchingClient>(services => services.GetRequiredService<MatchingPricingClient>());
+builder.Services.AddHttpClient<ITripPaymentClient, TripPaymentClient>(client =>
+    ConfigureServiceClient(client, builder.Configuration["Services:PaymentUrl"] ?? "http://localhost:5003"));
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
@@ -48,5 +58,11 @@ app.MapControllers();
 app.Run();
 
 static IResult Health() => Results.Ok(new { status = "trip-service active" });
+
+static void ConfigureServiceClient(HttpClient client, string baseUrl)
+{
+    client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(8);
+}
 
 public partial class Program { }

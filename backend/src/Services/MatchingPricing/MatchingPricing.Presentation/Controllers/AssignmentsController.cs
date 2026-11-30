@@ -2,6 +2,7 @@ using MatchingPricing.Application.Abstractions.Messaging;
 using MatchingPricing.Application.Features.Assignment.Commands.AcceptAssignment;
 using MatchingPricing.Application.Features.Assignment.Commands.CreateAssignment;
 using MatchingPricing.Application.Features.Assignment.Commands.RejectAssignment;
+using MatchingPricing.Application.Features.Assignment.Commands.StartDispatch;
 using MatchingPricing.Application.Features.Assignment.Queries.GetAssignmentsByTripId;
 using MatchingPricing.Presentation.Contracts.Requests;
 using MatchingPricing.Presentation.Contracts.Responses;
@@ -14,6 +15,16 @@ namespace MatchingPricing.Presentation.Controllers;
 [Route("assignments")]
 public sealed class AssignmentsController : ControllerBase
 {
+    [HttpPost("~/internal/dispatch/{tripId:long:min(1)}")]
+    public async Task<IActionResult> StartDispatch(
+        long tripId,
+        [FromServices] ICommandHandler<StartDispatchCommand, bool> handler,
+        CancellationToken cancellationToken)
+    {
+        await handler.HandleAsync(new StartDispatchCommand(tripId), cancellationToken);
+        return NoContent();
+    }
+
     [HttpPost]
     [ProducesResponseType(typeof(DriverAssignmentResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

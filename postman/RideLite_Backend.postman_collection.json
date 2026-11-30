@@ -255,6 +255,26 @@
               }
             },
             {
+              "name": "Confirm Trip Quote",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/trips/{{tripId}}/confirm-quote",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "trips",
+                    "{{tripId}}",
+                    "confirm-quote"
+                  ]
+                },
+                "description": "Đưa tài xế về available và cập nhật vị trí gần điểm đón trước khi xác nhận. MatchingPricing tự gửi đề xuất đầu tiên. Xem đề xuất bằng Get Assignments for Trip."
+              }
+            },
+            {
               "name": "Get Trip by Id",
               "request": {
                 "method": "GET",
@@ -424,8 +444,27 @@
                     "dropoff"
                   ]
                 },
-                "description": "Moves the trip to PAYMENT_PENDING. Confirm payment through Payment Service before calling Complete Trip."
-              }
+                "description": "Trả khách và tự tạo giao dịch tiền mặt. Collection lưu paymentId để dùng ở Confirm Cash Payment. Gửi lại request nếu Payment trả 503."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.collectionVariables.unset('paymentId');",
+                      "if (pm.response.code === 200) {",
+                      "    const trip = pm.response.json();",
+                      "    pm.test('Payment started', function () {",
+                      "        pm.expect(trip.status).to.eql('PAYMENT_PENDING');",
+                      "        pm.expect(trip.paymentId).to.be.a('number');",
+                      "    });",
+                      "    pm.collectionVariables.set('paymentId', trip.paymentId);",
+                      "}"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ]
             },
             {
               "name": "Complete Trip (after payment)",
@@ -668,6 +707,7 @@
                       "var data = pm.response.json();",
                       "if (data.id) {",
                       "    pm.collectionVariables.set('assignmentId', data.id);",
+                      "    pm.collectionVariables.set('assignmentDriverId', data.driverId);",
                       "}"
                     ],
                     "type": "text/javascript"
@@ -695,7 +735,8 @@
                     "api",
                     "assignments"
                   ]
-                }
+                },
+                "description": "API tạo đề xuất thủ công. Luồng xác nhận báo giá tự gửi đề xuất đầu tiên qua MatchingPricing."
               }
             },
             {
@@ -704,7 +745,7 @@
                 "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/api/assignments?tripId=1001",
+                  "raw": "{{baseUrl}}/api/assignments?tripId={{tripId}}",
                   "host": [
                     "{{baseUrl}}"
                   ],
@@ -715,11 +756,31 @@
                   "query": [
                     {
                       "key": "tripId",
-                      "value": "1001"
+                      "value": "{{tripId}}"
                     }
                   ]
                 }
-              }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "if (pm.response.code === 200) {",
+                      "    const offer = pm.response.json().find(item => item.status === 'OFFERED');",
+                      "    if (offer) {",
+                      "        pm.collectionVariables.set('assignmentId', offer.id);",
+                      "        pm.collectionVariables.set('assignmentDriverId', offer.driverId);",
+                      "    } else {",
+                      "        pm.collectionVariables.unset('assignmentId');",
+                      "        pm.collectionVariables.unset('assignmentDriverId');",
+                      "    }",
+                      "}"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ]
             },
             {
               "name": "Accept Assignment",
@@ -733,7 +794,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"driverId\": {{driverId}}\n}"
+                  "raw": "{\n  \"driverId\": {{assignmentDriverId}}\n}"
                 },
                 "url": {
                   "raw": "{{baseUrl}}/api/assignments/{{assignmentId}}/accept",
@@ -761,7 +822,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"driverId\": {{driverId}}\n}"
+                  "raw": "{\n  \"driverId\": {{assignmentDriverId}}\n}"
                 },
                 "url": {
                   "raw": "{{baseUrl}}/api/assignments/{{assignmentId}}/reject",
@@ -928,7 +989,7 @@
                     "payments"
                   ]
                 },
-                "description": "Set paymentTripId and paymentTripFare from a trip in PAYMENT_PENDING."
+                "description": "Dùng cho chuyến cũ đang PAYMENT_PENDING chưa tạo giao dịch. Với chuyến mới, Drop Off Rider trả paymentId để xác nhận tiền mặt."
               }
             },
             {
@@ -1549,24 +1610,24 @@
           "name": "07. SePay Sandbox",
           "item": [
             {
-              "name": "Tạo thanh toán VietQR",
+              "name": "Trả khách và tạo thanh toán VietQR",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "exec": [
-                      "pm.test('Checkout created', function () { pm.response.to.have.status(201); });",
+                      "pm.test('Dropoff started checkout', function () { pm.response.to.have.status(200); });",
                       "pm.collectionVariables.unset('sepayPaymentId');",
                       "pm.collectionVariables.unset('sepayCheckoutPath');",
-                      "if (pm.response.code === 201) {",
-                      "    const payment = pm.response.json();",
-                      "    pm.test('Checkout matches the selected method', function () {",
-                      "        pm.expect(payment.paymentMethod).to.eql('BANK_TRANSFER');",
-                      "        pm.expect(payment.status).to.eql('Pending');",
-                      "        pm.expect(payment.checkoutUrl).to.eql('/api/payments/' + payment.id + '/checkout');",
+                      "if (pm.response.code === 200) {",
+                      "    const trip = pm.response.json();",
+                      "    pm.test('Trip is waiting for payment', function () {",
+                      "        pm.expect(trip.status).to.eql('PAYMENT_PENDING');",
+                      "        pm.expect(trip.paymentId).to.be.a('number');",
+                      "        pm.expect(trip.checkoutUrl).to.eql('/api/payments/' + trip.paymentId + '/checkout');",
                       "    });",
-                      "    pm.collectionVariables.set('sepayPaymentId', String(payment.id));",
-                      "    pm.collectionVariables.set('sepayCheckoutPath', payment.checkoutUrl);",
+                      "    pm.collectionVariables.set('sepayPaymentId', String(trip.paymentId));",
+                      "    pm.collectionVariables.set('sepayCheckoutPath', trip.checkoutUrl);",
                       "}"
                     ],
                     "type": "text/javascript"
@@ -1583,39 +1644,41 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"tripId\": {{sepayTripId}},\n  \"paymentMethod\": \"BANK_TRANSFER\",\n  \"amount\": {{sepayTripFare}},\n  \"idempotencyKey\": \"SEPAY-{{$guid}}\"\n}"
+                  "raw": "{\n  \"paymentMethod\": \"BANK_TRANSFER\"\n}"
                 },
                 "url": {
-                  "raw": "{{baseUrl}}/api/payments",
+                  "raw": "{{baseUrl}}/api/trips/{{sepayTripId}}/dropoff",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "api",
-                    "payments"
+                    "trips",
+                    "{{sepayTripId}}",
+                    "dropoff"
                   ]
                 }
               }
             },
             {
-              "name": "Tạo thanh toán thẻ quốc tế",
+              "name": "Trả khách và tạo thanh toán thẻ quốc tế",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "exec": [
-                      "pm.test('Checkout created', function () { pm.response.to.have.status(201); });",
+                      "pm.test('Dropoff started checkout', function () { pm.response.to.have.status(200); });",
                       "pm.collectionVariables.unset('sepayPaymentId');",
                       "pm.collectionVariables.unset('sepayCheckoutPath');",
-                      "if (pm.response.code === 201) {",
-                      "    const payment = pm.response.json();",
-                      "    pm.test('Checkout matches the selected method', function () {",
-                      "        pm.expect(payment.paymentMethod).to.eql('CARD');",
-                      "        pm.expect(payment.status).to.eql('Pending');",
-                      "        pm.expect(payment.checkoutUrl).to.eql('/api/payments/' + payment.id + '/checkout');",
+                      "if (pm.response.code === 200) {",
+                      "    const trip = pm.response.json();",
+                      "    pm.test('Trip is waiting for payment', function () {",
+                      "        pm.expect(trip.status).to.eql('PAYMENT_PENDING');",
+                      "        pm.expect(trip.paymentId).to.be.a('number');",
+                      "        pm.expect(trip.checkoutUrl).to.eql('/api/payments/' + trip.paymentId + '/checkout');",
                       "    });",
-                      "    pm.collectionVariables.set('sepayPaymentId', String(payment.id));",
-                      "    pm.collectionVariables.set('sepayCheckoutPath', payment.checkoutUrl);",
+                      "    pm.collectionVariables.set('sepayPaymentId', String(trip.paymentId));",
+                      "    pm.collectionVariables.set('sepayCheckoutPath', trip.checkoutUrl);",
                       "}"
                     ],
                     "type": "text/javascript"
@@ -1632,39 +1695,41 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"tripId\": {{sepayTripId}},\n  \"paymentMethod\": \"CARD\",\n  \"amount\": {{sepayTripFare}},\n  \"idempotencyKey\": \"SEPAY-{{$guid}}\"\n}"
+                  "raw": "{\n  \"paymentMethod\": \"CARD\"\n}"
                 },
                 "url": {
-                  "raw": "{{baseUrl}}/api/payments",
+                  "raw": "{{baseUrl}}/api/trips/{{sepayTripId}}/dropoff",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "api",
-                    "payments"
+                    "trips",
+                    "{{sepayTripId}}",
+                    "dropoff"
                   ]
                 }
               }
             },
             {
-              "name": "Tạo thanh toán QR NAPAS",
+              "name": "Trả khách và tạo thanh toán QR NAPAS",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "exec": [
-                      "pm.test('Checkout created', function () { pm.response.to.have.status(201); });",
+                      "pm.test('Dropoff started checkout', function () { pm.response.to.have.status(200); });",
                       "pm.collectionVariables.unset('sepayPaymentId');",
                       "pm.collectionVariables.unset('sepayCheckoutPath');",
-                      "if (pm.response.code === 201) {",
-                      "    const payment = pm.response.json();",
-                      "    pm.test('Checkout matches the selected method', function () {",
-                      "        pm.expect(payment.paymentMethod).to.eql('NAPAS_BANK_TRANSFER');",
-                      "        pm.expect(payment.status).to.eql('Pending');",
-                      "        pm.expect(payment.checkoutUrl).to.eql('/api/payments/' + payment.id + '/checkout');",
+                      "if (pm.response.code === 200) {",
+                      "    const trip = pm.response.json();",
+                      "    pm.test('Trip is waiting for payment', function () {",
+                      "        pm.expect(trip.status).to.eql('PAYMENT_PENDING');",
+                      "        pm.expect(trip.paymentId).to.be.a('number');",
+                      "        pm.expect(trip.checkoutUrl).to.eql('/api/payments/' + trip.paymentId + '/checkout');",
                       "    });",
-                      "    pm.collectionVariables.set('sepayPaymentId', String(payment.id));",
-                      "    pm.collectionVariables.set('sepayCheckoutPath', payment.checkoutUrl);",
+                      "    pm.collectionVariables.set('sepayPaymentId', String(trip.paymentId));",
+                      "    pm.collectionVariables.set('sepayCheckoutPath', trip.checkoutUrl);",
                       "}"
                     ],
                     "type": "text/javascript"
@@ -1681,16 +1746,18 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"tripId\": {{sepayTripId}},\n  \"paymentMethod\": \"NAPAS_BANK_TRANSFER\",\n  \"amount\": {{sepayTripFare}},\n  \"idempotencyKey\": \"SEPAY-{{$guid}}\"\n}"
+                  "raw": "{\n  \"paymentMethod\": \"NAPAS_BANK_TRANSFER\"\n}"
                 },
                 "url": {
-                  "raw": "{{baseUrl}}/api/payments",
+                  "raw": "{{baseUrl}}/api/trips/{{sepayTripId}}/dropoff",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "api",
-                    "payments"
+                    "trips",
+                    "{{sepayTripId}}",
+                    "dropoff"
                   ]
                 }
               }
@@ -1755,7 +1822,7 @@
               }
             }
           ],
-          "description": "Cấu hình SePay Sandbox và IPN theo README. Điền sepayTripId và sepayTripFare của chuyến đang ở PAYMENT_PENDING. Chọn một request tạo thanh toán cho mỗi chuyến, rồi mở checkout và kiểm tra trạng thái. Dùng chuyến khác nếu thử thêm phương thức."
+          "description": "Cấu hình SePay Sandbox và IPN theo README. Điền sepayTripId của chuyến đang IN_PROGRESS. Chọn một phương thức, trả khách để tạo checkout, rồi mở checkout và kiểm tra trạng thái. Dùng chuyến khác nếu thử thêm phương thức."
         }
       ],
       "description": "Thanh toán tiền mặt, SePay Sandbox, hoàn tiền và sổ cái. Chạy theo từng luồng với chuyến và cước tương ứng."
@@ -1764,11 +1831,6 @@
   "variable": [
     {
       "key": "sepayTripId",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "sepayTripFare",
       "value": "",
       "type": "string"
     },
@@ -1859,6 +1921,11 @@
     },
     {
       "key": "cancelPaymentTripFare",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "assignmentDriverId",
       "value": "",
       "type": "string"
     }

@@ -4,6 +4,8 @@ public sealed record DropOffTripResult(
     long Id,
     string Status,
     DateTimeOffset DroppedOffAt,
-    DateTimeOffset UpdatedAt
+    DateTimeOffset UpdatedAt,
+    long? PaymentId = null,
+    string? CheckoutUrl = null
 );
 

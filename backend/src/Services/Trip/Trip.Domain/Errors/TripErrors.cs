@@ -47,6 +47,21 @@ public static class TripErrors
         ErrorType.Validation
     );
 
+    public static readonly ErrorCode MatchingPricingUnavailable = new(
+        1008, "Matching and Pricing Service is currently unavailable.", ErrorType.Internal);
+
+    public static readonly ErrorCode PaymentServiceUnavailable = new(
+        1009, "Payment checkout is currently unavailable. Retry the trip action.", ErrorType.Internal);
+
+    public static readonly ErrorCode PaymentCheckoutConflict = new(
+        1010, "The requested payment conflicts with this trip's checkout.", ErrorType.Conflict);
+
+    public static readonly ErrorCode InvalidPaymentMethod = new(
+        1011, "This payment method is not available.", ErrorType.Validation);
+
+    public static readonly ErrorCode ConcurrentStatusChange = new(
+        1012, "Trip status changed concurrently. Reload the trip and retry.", ErrorType.Conflict);
+
     // Rider (1020 - 1029)
     public static readonly ErrorCode RiderNotFound = new(
         1020,

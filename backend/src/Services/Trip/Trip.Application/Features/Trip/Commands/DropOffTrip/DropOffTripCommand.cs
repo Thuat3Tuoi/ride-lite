@@ -1,4 +1,4 @@
 namespace Trip.Application.Features.Trip.Commands.DropOffTrip;
 
-public sealed record DropOffTripCommand(long TripId);
+public sealed record DropOffTripCommand(long TripId, string? PaymentMethod = null);
 

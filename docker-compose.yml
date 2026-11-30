@@ -38,6 +38,8 @@ services:
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      Services__MatchingPricingUrl: "http://matching-pricing-service:5002"
+      Services__PaymentUrl: "http://payment-service:5003"
       ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_trip;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-01052005}"
     ports:
       - "127.0.0.1:${TRIP_PORT:-5001}:5001"

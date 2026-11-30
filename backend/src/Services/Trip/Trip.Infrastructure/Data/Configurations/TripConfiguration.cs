@@ -83,6 +83,12 @@ public sealed class TripConfiguration : IEntityTypeConfiguration<TripEntity>
         builder.Property(t => t.PaymentId)
             .IsRequired(false);
 
+        builder.Property(t => t.PaymentMethod)
+            .HasMaxLength(32);
+
+        builder.Property(t => t.PaymentAttemptId)
+            .IsConcurrencyToken();
+
         builder.Property(t => t.PaymentFailureReason)
             .HasMaxLength(500)
             .IsRequired(false);
@@ -101,6 +107,7 @@ public sealed class TripConfiguration : IEntityTypeConfiguration<TripEntity>
         builder.Property(t => t.Status)
             .HasConversion<string>()
             .HasMaxLength(32)
+            .IsConcurrencyToken()
             .IsRequired();
 
         // Ignore domain State object from EF mapping
