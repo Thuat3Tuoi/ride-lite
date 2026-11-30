@@ -3,10 +3,11 @@ namespace Payment.Application.Features.Payment.Commands.CreatePayment;
 public sealed record CreatePaymentResult(
     long Id,
     long TripId,
-    long PaymentOptionId,
+    string PaymentMethod,
     decimal Amount,
     string Status,
     string? IdempotencyKey,
-    DateTimeOffset CreatedAt
+    DateTimeOffset CreatedAt,
+    bool HasOnlineCheckout = false
 );
 

@@ -12,9 +12,6 @@ public sealed class ApplicationDbContext : DbContext
     }
 
     public DbSet<PaymentEntity> Payments => Set<PaymentEntity>();
-    public DbSet<PaymentMethod> PaymentMethods => Set<PaymentMethod>();
-    public DbSet<PaymentOption> PaymentOptions => Set<PaymentOption>();
-    public DbSet<PaymentProvider> PaymentProviders => Set<PaymentProvider>();
     public DbSet<Refund> Refunds => Set<Refund>();
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
 

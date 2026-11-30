@@ -7,8 +7,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Payment.Application.Abstractions.Email;
-using Payment.Domain.Entities;
-using Payment.Domain.Enumerators;
+using Payment.Application.Features.Checkout;
 using Payment.Infrastructure.Data.DataContext;
 
 namespace Payment.Integration.Tests.Infrastructure;
@@ -40,6 +39,7 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
             // Replace SMTP with Fake
             services.RemoveAll<IEmailSender>();
             services.AddSingleton<IEmailSender>(EmailSender);
+            services.AddSingleton<IPaymentTripClient, FakeTripClient>();
         });
     }
 
@@ -49,19 +49,6 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await db.Database.EnsureCreatedAsync();
 
-        // Seed reference data so foreign key constraints for Payment are satisfied
-        if (!await db.PaymentMethods.AnyAsync())
-        {
-            var method = PaymentMethod.Create("CASH", "Cash Payment");
-            var provider = PaymentProvider.Create("INTERNAL", "Internal System", PaymentHandlerType.Cod);
-            await db.PaymentMethods.AddAsync(method);
-            await db.PaymentProviders.AddAsync(provider);
-            await db.SaveChangesAsync();
-
-            var option = PaymentOption.Create(method.Id, provider.Id, "CASH_INTERNAL", "Standard Cash");
-            await db.PaymentOptions.AddAsync(option);
-            await db.SaveChangesAsync();
-        }
     }
 
     protected override void Dispose(bool disposing)
@@ -71,6 +58,24 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
         {
             _connection.Dispose();
         }
+    }
+
+    private sealed class FakeTripClient : IPaymentTripClient
+    {
+        private static readonly Dictionary<long, decimal> Fares = new()
+        {
+            [100] = 50000m,
+            [101] = 60000m,
+            [102] = 45000m,
+            [104] = 30000m,
+            [200] = 100000m
+        };
+
+        public Task<decimal> GetPayableFareAsync(long tripId, CancellationToken cancellationToken) =>
+            Task.FromResult(Fares[tripId]);
+
+        public Task MarkPaidAsync(long tripId, long paymentId, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
     }
 }
 

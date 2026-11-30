@@ -14,13 +14,12 @@ public sealed class CreatePaymentHandlerTests
     {
         // Arrange
         var repository = new FakePaymentRepository();
-        var handler = new CreatePaymentHandler(repository);
+        var handler = FakeCheckoutDependencies.CreateHandler(repository);
         var command = new CreatePaymentCommand(
             TripId: 100,
-            PaymentOptionId: 1,
+            PaymentMethod: "CASH",
             Amount: 50000m,
-            IdempotencyKey: "test-idem-key-1",
-            ProviderId: 1
+            IdempotencyKey: "test-idem-key-1"
         );
 
         // Act
@@ -29,7 +28,7 @@ public sealed class CreatePaymentHandlerTests
         // Assert
         Assert.True(result.Id > 0);
         Assert.Equal(100, result.TripId);
-        Assert.Equal(1, result.PaymentOptionId);
+        Assert.Equal("CASH", result.PaymentMethod);
         Assert.Equal(50000m, result.Amount);
         Assert.Equal("Pending", result.Status);
         Assert.Equal("test-idem-key-1", result.IdempotencyKey);
@@ -44,16 +43,16 @@ public sealed class CreatePaymentHandlerTests
         var repository = new FakePaymentRepository();
         var existingPayment = PaymentEntity.Create(
             tripId: 100,
-            paymentOptionId: 1,
+            paymentMethod: "CASH",
             amount: 50000m,
             idempotencyKey: "dup-idem-key"
         );
         await repository.AddAsync(existingPayment);
 
-        var handler = new CreatePaymentHandler(repository);
+        var handler = FakeCheckoutDependencies.CreateHandler(repository);
         var command = new CreatePaymentCommand(
             TripId: 101,
-            PaymentOptionId: 1,
+            PaymentMethod: "CASH",
             Amount: 75000m,
             IdempotencyKey: "dup-idem-key"
         );
@@ -73,10 +72,10 @@ public sealed class CreatePaymentHandlerTests
     {
         // Arrange
         var repository = new FakePaymentRepository();
-        var handler = new CreatePaymentHandler(repository);
+        var handler = FakeCheckoutDependencies.CreateHandler(repository);
         var command = new CreatePaymentCommand(
             TripId: 100,
-            PaymentOptionId: 1,
+            PaymentMethod: "CASH",
             Amount: -5000m
         );
 
@@ -94,10 +93,10 @@ public sealed class CreatePaymentHandlerTests
     {
         // Arrange
         var repository = new FakePaymentRepository();
-        var handler = new CreatePaymentHandler(repository);
+        var handler = FakeCheckoutDependencies.CreateHandler(repository);
         var command = new CreatePaymentCommand(
             TripId: 0,
-            PaymentOptionId: 1,
+            PaymentMethod: "CASH",
             Amount: 50000m
         );
 
@@ -115,10 +114,10 @@ public sealed class CreatePaymentHandlerTests
     {
         // Arrange
         var repository = new FakePaymentRepository();
-        var handler = new CreatePaymentHandler(repository);
+        var handler = FakeCheckoutDependencies.CreateHandler(repository);
         var command = new CreatePaymentCommand(
             TripId: 100,
-            PaymentOptionId: 1,
+            PaymentMethod: "CASH",
             Amount: 50000m,
             IdempotencyKey: null
         );

@@ -14,12 +14,6 @@ public sealed class InProgressTripState : TripState
         trip.TransitionTo(TripStateFactory.Instance.PaymentPending);
     }
 
-    public override void CompleteTrip(Entities.Trip trip)
-    {
-        trip.SetCompletedAt(DateTimeOffset.UtcNow);
-        trip.TransitionTo(TripStateFactory.Instance.Completed);
-    }
-
     public override void Cancel(Entities.Trip trip, CancelledBy cancelledBy, string? reason)
     {
         trip.SetCancellation(cancelledBy, reason, DateTimeOffset.UtcNow);

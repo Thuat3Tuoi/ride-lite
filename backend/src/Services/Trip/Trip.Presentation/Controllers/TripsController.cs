@@ -68,10 +68,10 @@ public sealed class TripsController : ControllerBase
             result.UpdatedAt
         );
 
-        return CreatedAtAction(nameof(GetById), new { id = result.Id }, response);
+        return Created(Url.Action(nameof(GetById), new { id = result.Id }), response);
     }
 
-    [HttpPost("quote")]
+    [HttpPost("~/trip-quotes")]
     [ProducesResponseType(typeof(GetTripQuoteResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<GetTripQuoteResult>> GetQuote(
@@ -135,46 +135,35 @@ public sealed class TripsController : ControllerBase
         return Ok(MapToResponse(result));
     }
 
-    [HttpGet("rider/{riderId:long}")]
+    [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<TripResponse>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<TripResponse>>> GetByRiderId(
-        long riderId,
-        [FromServices] IQueryHandler<GetTripsByRiderIdQuery, GetTripsByRiderIdResult> handler,
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<IReadOnlyList<TripResponse>>> GetTrips(
+        [FromQuery] long? riderId,
+        [FromQuery] long? driverId,
+        [FromQuery] TripStatus? status,
+        [FromServices] IQueryHandler<GetTripsByRiderIdQuery, GetTripsByRiderIdResult> riderHandler,
+        [FromServices] IQueryHandler<GetTripsByDriverIdQuery, GetTripsByDriverIdResult> driverHandler,
+        [FromServices] IQueryHandler<GetTripsByStatusQuery, GetTripsByStatusResult> statusHandler,
         CancellationToken cancellationToken)
     {
-        var query = new GetTripsByRiderIdQuery(riderId);
-        var result = await handler.HandleAsync(query, cancellationToken);
+        var trips = (riderId, driverId, status) switch
+        {
+            (long id, null, null) =>
+                (await riderHandler.HandleAsync(new GetTripsByRiderIdQuery(id), cancellationToken)).Items,
+            (null, long id, null) =>
+                (await driverHandler.HandleAsync(new GetTripsByDriverIdQuery(id), cancellationToken)).Items,
+            (null, null, TripStatus value) =>
+                (await statusHandler.HandleAsync(new GetTripsByStatusQuery(value), cancellationToken)).Items,
+            _ => null
+        };
 
-        var response = result.Items.Select(MapToResponse).ToList();
-        return Ok(response);
-    }
+        if (trips is null)
+        {
+            return BadRequest(new { message = "Specify exactly one of riderId, driverId, or status." });
+        }
 
-    [HttpGet("driver/{driverId:long}")]
-    [ProducesResponseType(typeof(IReadOnlyList<TripResponse>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<TripResponse>>> GetByDriverId(
-        long driverId,
-        [FromServices] IQueryHandler<GetTripsByDriverIdQuery, GetTripsByDriverIdResult> handler,
-        CancellationToken cancellationToken)
-    {
-        var query = new GetTripsByDriverIdQuery(driverId);
-        var result = await handler.HandleAsync(query, cancellationToken);
-
-        var response = result.Items.Select(MapToResponse).ToList();
-        return Ok(response);
-    }
-
-    [HttpGet("status/{status}")]
-    [ProducesResponseType(typeof(IReadOnlyList<TripResponse>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<TripResponse>>> GetByStatus(
-        TripStatus status,
-        [FromServices] IQueryHandler<GetTripsByStatusQuery, GetTripsByStatusResult> handler,
-        CancellationToken cancellationToken)
-    {
-        var query = new GetTripsByStatusQuery(status);
-        var result = await handler.HandleAsync(query, cancellationToken);
-
-        var response = result.Items.Select(MapToResponse).ToList();
-        return Ok(response);
+        return Ok(trips.Select(MapToResponse).ToList());
     }
 
     [HttpPost("{id:long}/accept-driver")]

@@ -3,8 +3,8 @@ namespace Payment.Presentation.Contracts.Responses;
 public sealed record PaymentResponse(
     long Id,
     long TripId,
-    long PaymentOptionId,
-    long? ProviderId,
+    string PaymentMethod,
+    string? ProviderCode,
     string? ProviderTransactionId,
     string? GatewayToken,
     decimal Amount,

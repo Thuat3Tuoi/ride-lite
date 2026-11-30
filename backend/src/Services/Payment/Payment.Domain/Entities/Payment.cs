@@ -6,19 +6,23 @@ public sealed class Payment
 {
     public long Id { get; private set; }
     public long TripId { get; private set; }
-    public long PaymentOptionId { get; private set; }
-    public long? ProviderId { get; private set; }
+    public string PaymentMethod { get; private set; } = null!;
+    public string? ProviderCode { get; private set; }
     public string? ProviderTransactionId { get; private set; }
     public string? GatewayToken { get; private set; }
+    public bool IsTripCheckout { get; private set; }
+    public string? InvoiceNumber { get; private set; }
+    // Retain the original bank-transfer details on historical payments.
+    public string? TransferCode { get; private set; }
+    public string? TransferBank { get; private set; }
+    public string? TransferGateway { get; private set; }
+    public string? TransferAccountNumber { get; private set; }
     public decimal Amount { get; private set; }
     public string? IdempotencyKey { get; private set; }
     public PaymentStatus Status { get; private set; }
     public DateTimeOffset? PaidAt { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
-
-    public PaymentOption? Option { get; private set; }
-    public PaymentProvider? Provider { get; private set; }
     public IReadOnlyCollection<Refund> Refunds => _refunds.AsReadOnly();
     private readonly List<Refund> _refunds = [];
 
@@ -26,16 +30,18 @@ public sealed class Payment
 
     public static Payment Create(
         long tripId,
-        long paymentOptionId,
+        string paymentMethod,
         decimal amount,
         string? idempotencyKey = null,
-        long? providerId = null)
+        string? providerCode = null)
     {
         if (tripId <= 0)
             throw new ArgumentException("TripId must be a positive value.");
 
-        if (paymentOptionId <= 0)
-            throw new ArgumentException("PaymentOptionId must be a positive value.");
+        if (string.IsNullOrWhiteSpace(paymentMethod))
+            throw new ArgumentException("Payment method is required.");
+
+        paymentMethod = paymentMethod.Trim().ToUpperInvariant();
 
         if (amount <= 0)
             throw new ArgumentException("Payment amount must be greater than zero.");
@@ -53,8 +59,8 @@ public sealed class Payment
         return new Payment
         {
             TripId = tripId,
-            PaymentOptionId = paymentOptionId,
-            ProviderId = providerId,
+            PaymentMethod = paymentMethod,
+            ProviderCode = providerCode,
             Amount = amount,
             IdempotencyKey = idempotencyKey,
             Status = PaymentStatus.Pending,
@@ -63,10 +69,15 @@ public sealed class Payment
         };
     }
 
+    public void ConfigureTripCheckout(string? invoiceNumber = null)
+    {
+        IsTripCheckout = true;
+        InvoiceNumber = invoiceNumber;
+    }
+
     public void MarkSucceeded(
         string providerTransactionId,
-        string? gatewayToken = null,
-        long? resolvedProviderId = null)
+        string? gatewayToken = null)
     {
         if (Status != PaymentStatus.Pending && Status != PaymentStatus.Processing)
             throw new InvalidOperationException($"Cannot mark a payment as succeeded when status is '{Status}'.");
@@ -84,10 +95,12 @@ public sealed class Payment
 
         ProviderTransactionId = providerTransactionId;
         GatewayToken = gatewayToken;
-        ProviderId = resolvedProviderId ?? ProviderId;
         Status = PaymentStatus.Succeeded;
-        PaidAt = DateTimeOffset.UtcNow;
-        UpdatedAt = DateTimeOffset.UtcNow;
+        var now = DateTimeOffset.UtcNow;
+        // PostgreSQL keeps microseconds. Return the same timestamp on retries.
+        var persistedTime = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
+        PaidAt = persistedTime;
+        UpdatedAt = persistedTime;
     }
 
     public void MarkProcessing()

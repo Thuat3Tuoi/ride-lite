@@ -1,6 +1,7 @@
 using BuildingBlocks.SharedKernel.Exceptions;
 using Payment.Application.Abstractions.Data;
 using Payment.Application.Abstractions.Messaging;
+using Payment.Domain.Enumerators;
 using Payment.Domain.Errors;
 
 namespace Payment.Application.Features.Refund.Commands.CompleteRefund;
@@ -26,6 +27,11 @@ public sealed class CompleteRefundHandler : ICommandHandler<CompleteRefundComman
         if (refund is null)
         {
             throw new AppException(PaymentErrors.RefundNotFound);
+        }
+
+        if (refund.Status != RefundStatus.Processing)
+        {
+            throw new AppException(PaymentErrors.InvalidRefundState);
         }
 
         refund.MarkSucceeded(command.ProviderRefundId);

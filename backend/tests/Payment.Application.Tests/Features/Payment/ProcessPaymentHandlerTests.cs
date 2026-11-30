@@ -17,7 +17,7 @@ public sealed class ProcessPaymentHandlerTests
         var repository = new FakePaymentRepository();
         var payment = PaymentEntity.Create(
             tripId: 100,
-            paymentOptionId: 1,
+            paymentMethod: "CASH",
             amount: 50000m,
             idempotencyKey: "test-idem-key"
         );
@@ -53,13 +53,13 @@ public sealed class ProcessPaymentHandlerTests
     }
 
     [Fact]
-    public async Task Process_AlreadyProcessingPayment_ShouldThrowInvalidOperationException()
+    public async Task Process_AlreadyProcessingPayment_ShouldReturnConflict()
     {
         // Arrange
         var repository = new FakePaymentRepository();
         var payment = PaymentEntity.Create(
             tripId: 100,
-            paymentOptionId: 1,
+            paymentMethod: "CASH",
             amount: 50000m
         );
         payment.MarkProcessing();
@@ -69,10 +69,11 @@ public sealed class ProcessPaymentHandlerTests
         var command = new ProcessPaymentCommand(payment.Id);
 
         // Act + Assert
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        var exception = await Assert.ThrowsAsync<AppException>(
             () => handler.HandleAsync(command)
         );
 
+        Assert.Equal(PaymentErrors.InvalidCheckoutState, exception.Error);
         Assert.False(repository.Saved);
     }
 }

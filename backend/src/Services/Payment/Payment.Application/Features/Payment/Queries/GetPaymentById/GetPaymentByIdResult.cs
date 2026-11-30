@@ -3,8 +3,8 @@ namespace Payment.Application.Features.Payment.Queries.GetPaymentById;
 public sealed record GetPaymentByIdResult(
     long Id,
     long TripId,
-    long PaymentOptionId,
-    long? ProviderId,
+    string PaymentMethod,
+    string? ProviderCode,
     string? ProviderTransactionId,
     string? GatewayToken,
     decimal Amount,

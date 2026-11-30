@@ -47,7 +47,7 @@ public sealed class DriversController : ControllerBase
             result.UpdatedAt
         );
 
-        return CreatedAtAction(nameof(GetById), new { id = result.Id }, response);
+        return Created(Url.Action(nameof(GetById), new { id = result.Id }), response);
     }
 
     [HttpGet("{id:long}")]
@@ -110,7 +110,7 @@ public sealed class DriversController : ControllerBase
         return Ok(result);
     }
 
-    [HttpGet("nearby")]
+    [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<NearbyDriverResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<NearbyDriverResponse>>> FindNearby(
         [FromQuery] decimal pickupLatitude,

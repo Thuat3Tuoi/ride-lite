@@ -78,10 +78,10 @@ public sealed class AssignmentsController : ControllerBase
         return Ok(result);
     }
 
-    [HttpGet("trip/{tripId:long}")]
+    [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<DriverAssignmentResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<DriverAssignmentResponse>>> GetByTripId(
-        long tripId,
+        [FromQuery] long tripId,
         [FromServices] IQueryHandler<GetAssignmentsByTripIdQuery, GetAssignmentsByTripIdResult> handler,
         CancellationToken cancellationToken)
     {

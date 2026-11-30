@@ -8,11 +8,38 @@ using Payment.Integration.Tests.Infrastructure;
 using Payment.Presentation.Contracts.Requests;
 using Payment.Presentation.Contracts.Responses;
 using Xunit;
+using PaymentEntity = Payment.Domain.Entities.Payment;
 
 namespace Payment.Integration.Tests.Controllers;
 
 public sealed class PaymentsControllerTests
 {
+    [Fact]
+    public async Task Checkout_ExcludesUnintegratedMethodsAndRejectsNewPayments()
+    {
+        using var factory = new PaymentApiFactory();
+        using var client = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var historicalPayment = PaymentEntity.Create(100, "MOMO", 50000m, providerCode: "MOMO");
+        db.Payments.Add(historicalPayment);
+        await db.SaveChangesAsync();
+
+        var methods = await client.GetFromJsonAsync<PaymentMethodResponse[]>("/payment-methods");
+        Assert.Equal("CASH", Assert.Single(methods!).Code);
+        using var create = await client.PostAsJsonAsync("/payments",
+            new CreatePaymentRequest { TripId = 100, PaymentMethod = "MOMO", Amount = 50000m });
+        Assert.Equal(HttpStatusCode.BadRequest, create.StatusCode);
+
+        var original = await client.GetFromJsonAsync<PaymentResponse>($"/payments/{historicalPayment.Id}");
+        Assert.Equal(historicalPayment.Id, original!.Id);
+        Assert.Equal("MOMO", original.PaymentMethod);
+        Assert.Equal("MOMO", original.ProviderCode);
+        Assert.Equal(1, await db.Payments.CountAsync());
+    }
+
     [Fact]
     public async Task CreatePayment_ValidRequest_Returns201()
     {
@@ -24,13 +51,13 @@ public sealed class PaymentsControllerTests
         var request = new CreatePaymentRequest
         {
             TripId = 100,
-            PaymentOptionId = 1,
+            PaymentMethod = "CASH",
             Amount = 50000m,
             IdempotencyKey = "idem-test-201"
         };
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/payment/payments", request);
+        var response = await client.PostAsJsonAsync("/payments", request);
 
         // Assert HTTP response
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -63,17 +90,17 @@ public sealed class PaymentsControllerTests
         var request = new CreatePaymentRequest
         {
             TripId = 100,
-            PaymentOptionId = 1,
+            PaymentMethod = "CASH",
             Amount = 50000m,
             IdempotencyKey = "dup-idem-key-int"
         };
 
         // Tạo lần đầu
-        var firstResponse = await client.PostAsJsonAsync("/api/payment/payments", request);
+        var firstResponse = await client.PostAsJsonAsync("/payments", request);
         Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
 
         // Tạo lại bằng cùng idempotency key
-        var secondResponse = await client.PostAsJsonAsync("/api/payment/payments", request);
+        var secondResponse = await client.PostAsJsonAsync("/payments", request);
         Assert.Equal(HttpStatusCode.Conflict, secondResponse.StatusCode);
 
         // Database vẫn chỉ có 1 Payment
@@ -93,13 +120,13 @@ public sealed class PaymentsControllerTests
         var request = new
         {
             TripId = 100,
-            PaymentOptionId = 1,
+            PaymentMethod = "CASH",
             Amount = -5000m,
             IdempotencyKey = "invalid-amount"
         };
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/payment/payments", request);
+        var response = await client.PostAsJsonAsync("/payments", request);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -120,12 +147,12 @@ public sealed class PaymentsControllerTests
 
         var request = new
         {
-            PaymentOptionId = 1,
+            PaymentMethod = "CASH",
             Amount = 50000m
         };
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/payment/payments", request);
+        var response = await client.PostAsJsonAsync("/payments", request);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -146,17 +173,17 @@ public sealed class PaymentsControllerTests
         var createRequest = new CreatePaymentRequest
         {
             TripId = 101,
-            PaymentOptionId = 1,
+            PaymentMethod = "CASH",
             Amount = 60000m,
             IdempotencyKey = "get-by-id-key"
         };
 
-        var createResponse = await client.PostAsJsonAsync("/api/payment/payments", createRequest);
+        var createResponse = await client.PostAsJsonAsync("/payments", createRequest);
         var created = await createResponse.Content.ReadFromJsonAsync<CreatePaymentResponse>();
         Assert.NotNull(created);
 
         // Act
-        var getResponse = await client.GetAsync($"/api/payment/payments/{created.Id}");
+        var getResponse = await client.GetAsync($"/payments/{created.Id}");
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
@@ -165,6 +192,15 @@ public sealed class PaymentsControllerTests
         Assert.Equal(created.Id, payment.Id);
         Assert.Equal(101, payment.TripId);
         Assert.Equal(60000m, payment.Amount);
+
+        var byTrip = await client.GetFromJsonAsync<PaymentResponse>("/payments?tripId=101");
+        Assert.Equal(created.Id, byTrip!.Id);
+
+        using var legacyReturn = await client.GetAsync($"/api/payment/payments/{created.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, legacyReturn.StatusCode);
+
+        using var legacyCreate = await client.PostAsJsonAsync("/api/payment/payments", createRequest);
+        Assert.Equal(HttpStatusCode.NotFound, legacyCreate.StatusCode);
     }
 
     [Fact]
@@ -176,7 +212,7 @@ public sealed class PaymentsControllerTests
         await factory.InitializeDatabaseAsync();
 
         // Act
-        var response = await client.GetAsync("/api/payment/payments/9999");
+        var response = await client.GetAsync("/payments/9999");
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -193,17 +229,17 @@ public sealed class PaymentsControllerTests
         var createRequest = new CreatePaymentRequest
         {
             TripId = 102,
-            PaymentOptionId = 1,
+            PaymentMethod = "CASH",
             Amount = 45000m,
             IdempotencyKey = "process-test-key"
         };
 
-        var createResponse = await client.PostAsJsonAsync("/api/payment/payments", createRequest);
+        var createResponse = await client.PostAsJsonAsync("/payments", createRequest);
         var created = await createResponse.Content.ReadFromJsonAsync<CreatePaymentResponse>();
         Assert.NotNull(created);
 
         // Act
-        var processResponse = await client.PostAsync($"/api/payment/payments/{created.Id}/process", null);
+        var processResponse = await client.PostAsync($"/payments/{created.Id}/process", null);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, processResponse.StatusCode);
@@ -221,34 +257,28 @@ public sealed class PaymentsControllerTests
     }
 
     [Fact]
-    public async Task CompletePayment_ExistingPayment_Returns200AndSetsSucceeded()
+    public async Task CompletePayment_ExistingLegacyPayment_Returns200AndSetsSucceeded()
     {
         // Arrange
         using var factory = new PaymentApiFactory();
         using var client = factory.CreateClient();
         await factory.InitializeDatabaseAsync();
 
-        var createRequest = new CreatePaymentRequest
-        {
-            TripId = 103,
-            PaymentOptionId = 1,
-            Amount = 80000m,
-            IdempotencyKey = "complete-test-key"
-        };
-
-        var createResponse = await client.PostAsJsonAsync("/api/payment/payments", createRequest);
-        var created = await createResponse.Content.ReadFromJsonAsync<CreatePaymentResponse>();
-        Assert.NotNull(created);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var created = PaymentEntity.Create(103, "CASH_INTERNAL", 80000m, "complete-test-key");
+        db.Payments.Add(created);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
 
         var completeRequest = new CompletePaymentRequest
         {
             ProviderTransactionId = "TXN_VNPOST_001",
-            GatewayToken = "GW_TOK_ABC",
-            ResolvedProviderId = 1
+            GatewayToken = "GW_TOK_ABC"
         };
 
         // Act
-        var completeResponse = await client.PostAsJsonAsync($"/api/payment/payments/{created.Id}/complete", completeRequest);
+        var completeResponse = await client.PostAsJsonAsync($"/payments/{created.Id}/complete", completeRequest);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, completeResponse.StatusCode);
@@ -259,8 +289,6 @@ public sealed class PaymentsControllerTests
         Assert.Equal("TXN_VNPOST_001", completeResult.ProviderTransactionId);
 
         // Database verified
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var payment = await db.Payments.FindAsync(created.Id);
         Assert.NotNull(payment);
         Assert.Equal(PaymentStatus.Succeeded, payment.Status);
@@ -279,17 +307,17 @@ public sealed class PaymentsControllerTests
         var createRequest = new CreatePaymentRequest
         {
             TripId = 104,
-            PaymentOptionId = 1,
+            PaymentMethod = "CASH",
             Amount = 30000m,
             IdempotencyKey = "cancel-test-key"
         };
 
-        var createResponse = await client.PostAsJsonAsync("/api/payment/payments", createRequest);
+        var createResponse = await client.PostAsJsonAsync("/payments", createRequest);
         var created = await createResponse.Content.ReadFromJsonAsync<CreatePaymentResponse>();
         Assert.NotNull(created);
 
         // Act
-        var cancelResponse = await client.PostAsync($"/api/payment/payments/{created.Id}/cancel", null);
+        var cancelResponse = await client.PostAsync($"/payments/{created.Id}/cancel", null);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, cancelResponse.StatusCode);

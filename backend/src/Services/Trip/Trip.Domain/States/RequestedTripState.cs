@@ -8,12 +8,12 @@ public sealed class RequestedTripState : TripState
 
     public override TripStatus Status => TripStatus.REQUESTED;
 
-    public override void ConfirmQuote(Trip trip)
+    public override void ConfirmQuote(Entities.Trip trip)
     {
         trip.TransitionTo(TripStateFactory.Instance.SearchingDriver);
     }
 
-    public override void RejectQuote(Trip trip, string? reason = null)
+    public override void RejectQuote(Entities.Trip trip, string? reason = null)
     {
         trip.SetCancellation(
             CancelledBy.RIDER,
@@ -23,7 +23,7 @@ public sealed class RequestedTripState : TripState
         trip.TransitionTo(TripStateFactory.Instance.Cancelled);
     }
 
-    public override void Cancel(Trip trip, CancelledBy cancelledBy, string? reason)
+    public override void Cancel(Entities.Trip trip, CancelledBy cancelledBy, string? reason)
     {
         trip.SetCancellation(cancelledBy, reason, DateTimeOffset.UtcNow);
         trip.TransitionTo(TripStateFactory.Instance.Cancelled);

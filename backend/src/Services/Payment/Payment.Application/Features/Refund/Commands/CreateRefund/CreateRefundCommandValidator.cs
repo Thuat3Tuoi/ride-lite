@@ -13,6 +13,8 @@ public sealed class CreateRefundCommandValidator : AbstractValidator<CreateRefun
 
         RuleFor(x => x.Amount)
             .GreaterThan(0)
+            .WithState(_ => PaymentErrors.InvalidAmount)
+            .Must(amount => decimal.Round(amount, 2) == amount)
             .WithState(_ => PaymentErrors.InvalidAmount);
 
         RuleFor(x => x.IdempotencyKey)
@@ -26,7 +28,7 @@ public sealed class CreateRefundCommandValidator : AbstractValidator<CreateRefun
             .Cascade(CascadeMode.Stop)
             .Must(r => r == null || !string.IsNullOrWhiteSpace(r))
             .WithState(_ => PaymentErrors.InvalidReason)
-            .Must(r => r == null || r.Trim().Length <= 500)
+            .Must(r => r == null || r.Trim().Length <= 255)
             .WithState(_ => PaymentErrors.InvalidReason);
     }
 }

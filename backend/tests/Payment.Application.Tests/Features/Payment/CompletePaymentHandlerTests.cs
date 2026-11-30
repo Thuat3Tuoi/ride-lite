@@ -17,7 +17,7 @@ public sealed class CompletePaymentHandlerTests
         var repository = new FakePaymentRepository();
         var payment = PaymentEntity.Create(
             tripId: 100,
-            paymentOptionId: 1,
+            paymentMethod: "CASH_INTERNAL",
             amount: 50000m,
             idempotencyKey: "test-idem-key"
         );
@@ -27,8 +27,7 @@ public sealed class CompletePaymentHandlerTests
         var command = new CompletePaymentCommand(
             PaymentId: payment.Id,
             ProviderTransactionId: "txn-12345",
-            GatewayToken: "tok-67890",
-            ResolvedProviderId: 2
+            GatewayToken: "tok-67890"
         );
 
         // Act
@@ -70,7 +69,7 @@ public sealed class CompletePaymentHandlerTests
         var repository = new FakePaymentRepository();
         var payment = PaymentEntity.Create(
             tripId: 100,
-            paymentOptionId: 1,
+            paymentMethod: "CASH_INTERNAL",
             amount: 50000m
         );
         await repository.AddAsync(payment);

@@ -1,4 +1,5 @@
 using FluentValidation;
+using Payment.Domain.Enumerators;
 using Payment.Domain.Errors;
 
 namespace Payment.Application.Features.Payment.Commands.CreatePayment;
@@ -11,9 +12,9 @@ public sealed class CreatePaymentCommandValidator : AbstractValidator<CreatePaym
             .GreaterThan(0)
             .WithState(_ => PaymentErrors.InvalidTripId);
 
-        RuleFor(x => x.PaymentOptionId)
-            .GreaterThan(0)
-            .WithState(_ => PaymentErrors.InvalidOptionId);
+        RuleFor(x => x.PaymentMethod)
+            .Must(code => PaymentMethodCodes.IsSupported(code?.Trim().ToUpperInvariant()))
+            .WithState(_ => PaymentErrors.PaymentMethodUnsupported);
 
         RuleFor(x => x.Amount)
             .GreaterThan(0)
@@ -23,9 +24,6 @@ public sealed class CreatePaymentCommandValidator : AbstractValidator<CreatePaym
             .Must(k => k == null || k.Trim().Length <= 128)
             .WithState(_ => PaymentErrors.InvalidParameters);
 
-        RuleFor(x => x.ProviderId)
-            .Must(p => !p.HasValue || p.Value > 0)
-            .WithState(_ => PaymentErrors.InvalidProviderId);
     }
 }
 

@@ -2,9 +2,8 @@ namespace Payment.Application.Features.Payment.Commands.CreatePayment;
 
 public sealed record CreatePaymentCommand(
     long TripId,
-    long PaymentOptionId,
+    string PaymentMethod,
     decimal Amount,
-    string? IdempotencyKey = null,
-    long? ProviderId = null
+    string? IdempotencyKey = null
 );
 

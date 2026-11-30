@@ -40,6 +40,12 @@ public sealed class FakeRefundRepository : IRefundRepository
         return Task.CompletedTask;
     }
 
+    public async Task CreateAsync(Refund refund, CancellationToken cancellationToken = default)
+    {
+        await AddAsync(refund, cancellationToken);
+        await SaveChangesAsync(cancellationToken);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         Saved = true;

@@ -1,6 +1,7 @@
 using BuildingBlocks.SharedKernel.Exceptions;
 using Trip.Application.Abstractions.Data;
 using Trip.Application.Abstractions.Messaging;
+using Trip.Domain.Enumerators;
 using Trip.Domain.Errors;
 
 namespace Trip.Application.Features.Trip.Commands.MarkTripPaid;
@@ -24,16 +25,21 @@ public sealed class MarkTripPaidHandler : ICommandHandler<MarkTripPaidCommand, M
             throw new AppException(TripErrors.NotFound);
         }
 
-        try
+        var alreadyConfirmed = trip.Status is TripStatus.PAID or TripStatus.COMPLETED
+            && trip.PaymentId == command.PaymentId && trip.PaidAt is not null;
+        if (!alreadyConfirmed)
         {
-            trip.MarkPaymentSuccessful(command.PaymentId);
-        }
-        catch (InvalidOperationException)
-        {
-            throw new AppException(TripErrors.InvalidStatusTransition);
-        }
+            try
+            {
+                trip.MarkPaymentSuccessful(command.PaymentId);
+            }
+            catch (InvalidOperationException)
+            {
+                throw new AppException(TripErrors.InvalidStatusTransition);
+            }
 
-        await _tripRepository.SaveChangesAsync(cancellationToken);
+            await _tripRepository.SaveChangesAsync(cancellationToken);
+        }
 
         return new MarkTripPaidResult(
             trip.Id,

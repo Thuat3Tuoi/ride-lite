@@ -10,7 +10,7 @@ Accept: application/json
 
 ### 1.1 Create Rider
 # @name createRider
-POST {{baseUrl}}/api/trip/riders
+POST {{baseUrl}}/riders
 Content-Type: application/json
 
 {
@@ -23,13 +23,13 @@ Content-Type: application/json
 @riderId = {{createRider.response.body.id}}
 
 ### 1.2 Get Rider by Id
-GET {{baseUrl}}/api/trip/riders/{{riderId}}
+GET {{baseUrl}}/riders/{{riderId}}
 
 ### 1.3 List All Riders
-GET {{baseUrl}}/api/trip/riders?page=1&pageSize=20
+GET {{baseUrl}}/riders?page=1&pageSize=20
 
 ### 1.4 Update Rider Profile
-PUT {{baseUrl}}/api/trip/riders/{{riderId}}
+PUT {{baseUrl}}/riders/{{riderId}}
 Content-Type: application/json
 
 {
@@ -44,7 +44,7 @@ Content-Type: application/json
 
 ### 2.1 Create / Book Trip
 # @name createTrip
-POST {{baseUrl}}/api/trip/trips
+POST {{baseUrl}}/trips
 Content-Type: application/json
 
 {
@@ -61,16 +61,16 @@ Content-Type: application/json
 @tripId = {{createTrip.response.body.id}}
 
 ### 2.2 Get Trip by Id
-GET {{baseUrl}}/api/trip/trips/{{tripId}}
+GET {{baseUrl}}/trips/{{tripId}}
 
 ### 2.3 Get Trips by Rider Id
-GET {{baseUrl}}/api/trip/trips/rider/{{riderId}}
+GET {{baseUrl}}/trips?riderId={{riderId}}
 
 ### 2.4 Get Trips by Status (SEARCHING_DRIVER)
-GET {{baseUrl}}/api/trip/trips/status/SEARCHING_DRIVER
+GET {{baseUrl}}/trips?status=SEARCHING_DRIVER
 
 ### 2.5 Driver Accepts Trip
-POST {{baseUrl}}/api/trip/trips/{{tripId}}/accept-driver
+POST {{baseUrl}}/trips/{{tripId}}/accept-driver
 Content-Type: application/json
 
 {
@@ -78,16 +78,19 @@ Content-Type: application/json
 }
 
 ### 2.6 Get Trips by Driver Id
-GET {{baseUrl}}/api/trip/trips/driver/888
+GET {{baseUrl}}/trips?driverId=888
 
 ### 2.7 Driver Arrived at Pickup
-POST {{baseUrl}}/api/trip/trips/{{tripId}}/driver-arrived
+POST {{baseUrl}}/trips/{{tripId}}/driver-arrived
 
 ### 2.8 Start Trip (In Progress)
-POST {{baseUrl}}/api/trip/trips/{{tripId}}/start
+POST {{baseUrl}}/trips/{{tripId}}/start
 
-### 2.9 Complete Trip
-POST {{baseUrl}}/api/trip/trips/{{tripId}}/complete
+### 2.9 Drop off rider (PAYMENT_PENDING)
+POST {{baseUrl}}/trips/{{tripId}}/dropoff
+
+### 2.10 Complete Trip after confirming payment through Payment Service (PAID)
+POST {{baseUrl}}/trips/{{tripId}}/complete
 
 ### =========================================================================
 ### 3. CANCELLATION FLOW
@@ -95,7 +98,7 @@ POST {{baseUrl}}/api/trip/trips/{{tripId}}/complete
 
 ### 3.1 Book another trip for cancellation
 # @name cancelableTrip
-POST {{baseUrl}}/api/trip/trips
+POST {{baseUrl}}/trips
 Content-Type: application/json
 
 {
@@ -111,7 +114,7 @@ Content-Type: application/json
 @cancelTripId = {{cancelableTrip.response.body.id}}
 
 ### 3.2 Cancel Trip
-POST {{baseUrl}}/api/trip/trips/{{cancelTripId}}/cancel
+POST {{baseUrl}}/trips/{{cancelTripId}}/cancel
 Content-Type: application/json
 
 {

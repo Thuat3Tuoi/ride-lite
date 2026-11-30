@@ -1,6 +1,7 @@
 using BuildingBlocks.SharedKernel.Exceptions;
 using Payment.Application.Abstractions.Data;
 using Payment.Application.Abstractions.Messaging;
+using Payment.Domain.Enumerators;
 using Payment.Domain.Errors;
 
 namespace Payment.Application.Features.Payment.Commands.CancelPayment;
@@ -28,9 +29,17 @@ public sealed class CancelPaymentHandler : ICommandHandler<CancelPaymentCommand,
             throw new AppException(PaymentErrors.NotFound);
         }
 
-        payment.Cancel();
+        if (payment.InvoiceNumber is not null || payment.TransferCode is not null
+            || payment.Status is PaymentStatus.Succeeded or PaymentStatus.Failed)
+        {
+            throw new AppException(PaymentErrors.InvalidCheckoutState);
+        }
 
-        await _paymentRepository.SaveChangesAsync(cancellationToken);
+        if (payment.Status != PaymentStatus.Canceled)
+        {
+            payment.Cancel();
+            await _paymentRepository.SaveChangesAsync(cancellationToken);
+        }
 
         return new CancelPaymentResult(
             payment.Id,

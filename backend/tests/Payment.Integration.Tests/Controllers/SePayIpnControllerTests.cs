@@ -1,0 +1,150 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using BuildingBlocks.SharedKernel.Exceptions;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Payment.Application.Features.Checkout;
+using Payment.Domain.Enumerators;
+using Payment.Domain.Errors;
+using Payment.Infrastructure.Data.DataContext;
+using Payment.Integration.Tests.Infrastructure;
+using Payment.Presentation.Contracts.Responses;
+using Xunit;
+
+namespace Payment.Integration.Tests.Controllers;
+
+public sealed class SePayIpnControllerTests
+{
+    [Theory]
+    [InlineData("BANK_TRANSFER")]
+    [InlineData("CARD")]
+    [InlineData("NAPAS_BANK_TRANSFER")]
+    public async Task Receive_ValidatesSelectedMethodAndRecordsPaymentOnce(string paymentMethod)
+    {
+        const string ipnKey = "sepay-ipn-test-key";
+        const string transactionId = "sandbox-transaction-id";
+        var tripClient = new FakeTripClient();
+        using var factory = new PaymentApiFactory();
+        using var app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton(new CheckoutOptions
+            {
+                IpnSecretKey = ipnKey,
+                MerchantId = "sandbox-merchant",
+                MerchantSecretKey = "sandbox-merchant-key",
+                PublicBaseUrl = "https://example.test"
+            });
+            services.AddSingleton<IPaymentTripClient>(tripClient);
+        }));
+        using var client = app.CreateClient();
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        await db.Database.EnsureCreatedAsync();
+        using var creation = await client.PostAsJsonAsync("/payments", new
+        {
+            tripId = 100,
+            paymentMethod,
+            amount = 20000m
+        });
+        Assert.Equal(HttpStatusCode.Created, creation.StatusCode);
+        var checkout = await creation.Content.ReadFromJsonAsync<CreatePaymentResponse>();
+        Assert.Equal(paymentMethod, checkout!.PaymentMethod);
+        var payment = await db.Payments.SingleAsync();
+        Assert.Equal("SEPAY", payment.ProviderCode);
+        var invoice = payment.InvoiceNumber!;
+
+        var form = await client.GetStringAsync(checkout.CheckoutUrl!);
+        Assert.Contains($"""name="payment_method" value="{paymentMethod}">""", form);
+        var returnUrl = $"https://example.test/api/payments/{payment.Id}";
+        var signedFields = FormattableString.Invariant(
+            $"order_amount=20000,merchant=sandbox-merchant,currency=VND,operation=PURCHASE,order_description=Thanh toan chuyen RideLite {payment.TripId},order_invoice_number={invoice},payment_method={paymentMethod},success_url={returnUrl},error_url={returnUrl},cancel_url={returnUrl}");
+        var expectedSignature = Convert.ToBase64String(HMACSHA256.HashData(
+            Encoding.UTF8.GetBytes("sandbox-merchant-key"), Encoding.UTF8.GetBytes(signedFields)));
+        var signature = Regex.Match(form, """name="signature" value="([^"]+)">""");
+        Assert.Equal(expectedSignature, WebUtility.HtmlDecode(signature.Groups[1].Value));
+
+        using var canceled = await client.PostAsync($"/payments/{payment.Id}/cancel", null);
+        Assert.Equal(HttpStatusCode.Conflict, canceled.StatusCode);
+
+        using var unauthorized = await SendAsync(client, "wrong-key", invoice, transactionId, "20000", paymentMethod);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+
+        using var wrongAmount = await SendAsync(client, ipnKey, invoice, transactionId, "19999", paymentMethod);
+        Assert.Equal(HttpStatusCode.BadRequest, wrongAmount.StatusCode);
+        var otherMethod = paymentMethod == "CARD" ? "BANK_TRANSFER" : "CARD";
+        using var wrongMethod = await SendAsync(client, ipnKey, invoice, transactionId, "20000", otherMethod);
+        Assert.Equal(HttpStatusCode.BadRequest, wrongMethod.StatusCode);
+        await db.Entry(payment).ReloadAsync();
+        Assert.Equal(PaymentStatus.Pending, payment.Status);
+
+        using var tripUnavailable = await SendAsync(client, ipnKey, invoice, transactionId, "20000.00", paymentMethod);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, tripUnavailable.StatusCode);
+        await db.Entry(payment).ReloadAsync();
+        Assert.Equal(PaymentStatus.Succeeded, payment.Status);
+        Assert.Equal(transactionId, payment.ProviderTransactionId);
+        var paidAt = payment.PaidAt;
+
+        using var retried = await SendAsync(client, ipnKey, invoice, transactionId, "20000", paymentMethod);
+        Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
+        Assert.Equal((payment.TripId, payment.Id), tripClient.PaidPayment);
+
+        using var duplicate = await SendAsync(client, ipnKey, invoice, transactionId, "20000", paymentMethod);
+        Assert.Equal(HttpStatusCode.OK, duplicate.StatusCode);
+        await db.Entry(payment).ReloadAsync();
+        Assert.Equal(paidAt, payment.PaidAt);
+    }
+
+    private static async Task<HttpResponseMessage> SendAsync(
+        HttpClient client, string key, string invoice, string transactionId, string amount, string paymentMethod)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/payment-notifications/sepay")
+        {
+            Content = JsonContent.Create(new
+            {
+                notification_type = "ORDER_PAID",
+                order = new
+                {
+                    order_status = "CAPTURED",
+                    order_currency = "VND",
+                    order_invoice_number = invoice,
+                    order_amount = "20000.00"
+                },
+                transaction = new
+                {
+                    transaction_id = transactionId,
+                    payment_method = paymentMethod,
+                    transaction_type = "PAYMENT",
+                    transaction_status = "APPROVED",
+                    transaction_currency = "VND",
+                    transaction_amount = amount
+                }
+            })
+        };
+        request.Headers.Add("X-Secret-Key", key);
+        return await client.SendAsync(request);
+    }
+
+    private sealed class FakeTripClient : IPaymentTripClient
+    {
+        private bool _unavailable = true;
+        public (long TripId, long PaymentId) PaidPayment { get; private set; }
+
+        public Task<decimal> GetPayableFareAsync(long tripId, CancellationToken cancellationToken) =>
+            Task.FromResult(20000m);
+
+        public Task MarkPaidAsync(long tripId, long paymentId, CancellationToken cancellationToken)
+        {
+            if (_unavailable)
+            {
+                _unavailable = false;
+                throw new AppException(PaymentErrors.CheckoutUnavailable);
+            }
+            PaidPayment = (tripId, paymentId);
+            return Task.CompletedTask;
+        }
+    }
+}

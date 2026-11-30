@@ -19,11 +19,5 @@ public sealed class PaymentPendingTripState : TripState
         trip.SetPaymentFailure(failureReason, DateTimeOffset.UtcNow);
         trip.TransitionTo(TripStateFactory.Instance.PaymentFailed);
     }
-
-    public override void CompleteTrip(Entities.Trip trip)
-    {
-        trip.SetPaymentSuccess(0, DateTimeOffset.UtcNow);
-        trip.TransitionTo(TripStateFactory.Instance.Paid);
-    }
 }
 

@@ -38,7 +38,7 @@ ride-lite/
 
 | Dịch vụ | Cổng HTTP | Database PostgreSQL | Health Check Endpoint |
 | :--- | :--- | :--- | :--- |
-| **ApiGateway** | `5000` | _Không có_ | `GET http://localhost:5000/health` |
+| **ApiGateway** | `5000` | _Không có_ | `GET http://localhost:5000/api/health` |
 | **Trip Service** | `5001` | `ridelite_trip` | `GET http://localhost:5001/health` |
 | **MatchingPricing Service** | `5002` | `ridelite_matching_pricing` | `GET http://localhost:5002/health` |
 | **Payment Service** | `5003` | `ridelite_payment` | `GET http://localhost:5003/health` |
@@ -261,7 +261,7 @@ dotnet run --project src/Services/Payment/Payment.Presentation/Payment.Presentat
 dotnet run --project src/Gateway/ApiGateway/ApiGateway.csproj --launch-profile http
 ```
 - Endpoint: `http://localhost:5000`
-- Kiểm tra trạng thái: `http://localhost:5000/health` (hoặc `GET http://localhost:5000/`)
+- Kiểm tra trạng thái tại `http://localhost:5000/api/health`.
 
 > [!TIP]
 > Nhấn `Ctrl+C` tại từng cửa sổ terminal bất kỳ lúc nào để dừng dịch vụ đó.
@@ -275,7 +275,7 @@ Mở một terminal khác và dùng lệnh `curl` (hoặc mở trực tiếp tr�
 
 ```bash
 # Gateway
-curl -i http://localhost:5000/health
+curl -i http://localhost:5000/api/health
 # Kết quả: 200 OK - {"status":"apigateway active"}
 
 # Trip Service
@@ -296,6 +296,8 @@ Khi chạy ở môi trường `Development`, từng microservice cung cấp tài
 - Trip Service: <http://localhost:5001/openapi/v1.json>
 - Matching & Pricing Service: <http://localhost:5002/openapi/v1.json>
 - Payment Service: <http://localhost:5003/openapi/v1.json>
+
+Gọi `GET /api/payment-methods` ở cổng Gateway `5000`. Gateway bỏ prefix `/api` và chuyển thành `GET /payment-methods` tới Payment Service ở cổng `5003`. [Bảng route của Gateway](API-PRESERVE-PATH.md)
 
 ### 6.3. Kiểm thử API bằng Postman Collection
 Dự án đã đính kèm sẵn các bộ sưu tập Postman hoàn chỉnh ngay trong thư mục `backend/`:

@@ -32,6 +32,7 @@ public sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
         builder.Property(r => r.Status)
             .HasConversion<string>()
             .HasMaxLength(32)
+            .IsConcurrencyToken()
             .IsRequired();
 
         builder.Property(r => r.IdempotencyKey)

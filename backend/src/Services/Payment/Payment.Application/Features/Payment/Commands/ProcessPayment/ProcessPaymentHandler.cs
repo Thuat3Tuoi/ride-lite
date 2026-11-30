@@ -1,6 +1,7 @@
 using BuildingBlocks.SharedKernel.Exceptions;
 using Payment.Application.Abstractions.Data;
 using Payment.Application.Abstractions.Messaging;
+using Payment.Domain.Enumerators;
 using Payment.Domain.Errors;
 
 namespace Payment.Application.Features.Payment.Commands.ProcessPayment;
@@ -26,6 +27,11 @@ public sealed class ProcessPaymentHandler : ICommandHandler<ProcessPaymentComman
         if (payment is null)
         {
             throw new AppException(PaymentErrors.NotFound);
+        }
+
+        if (payment.Status != PaymentStatus.Pending)
+        {
+            throw new AppException(PaymentErrors.InvalidCheckoutState);
         }
 
         payment.MarkProcessing();

@@ -1,12 +1,20 @@
+using BuildingBlocks.SharedKernel.Exceptions;
+
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+
+using Payment.Application.Abstractions.Data;
 using Payment.Application.Abstractions.Messaging;
+using Payment.Application.Features.Checkout;
 using Payment.Application.Features.Payment.Commands.CancelPayment;
 using Payment.Application.Features.Payment.Commands.CompletePayment;
 using Payment.Application.Features.Payment.Commands.CreatePayment;
 using Payment.Application.Features.Payment.Commands.ProcessPayment;
 using Payment.Application.Features.Payment.Queries.GetPaymentById;
 using Payment.Application.Features.Payment.Queries.GetPaymentByTripId;
+using Payment.Domain.Enumerators;
+using Payment.Domain.Errors;
+using Payment.Presentation.Checkout;
 using Payment.Presentation.Contracts.Requests;
 using Payment.Presentation.Contracts.Responses;
 
@@ -16,6 +24,8 @@ namespace Payment.Presentation.Controllers;
 [Route("payments")]
 public sealed class PaymentsController : ControllerBase
 {
+    private const string GetPaymentRoute = "get-payment";
+
     [HttpPost]
     [ProducesResponseType(typeof(CreatePaymentResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -27,10 +37,9 @@ public sealed class PaymentsController : ControllerBase
     {
         var command = new CreatePaymentCommand(
             request.TripId,
-            request.PaymentOptionId,
+            request.PaymentMethod,
             request.Amount,
-            request.IdempotencyKey,
-            request.ProviderId
+            request.IdempotencyKey
         );
 
         var result = await handler.HandleAsync(command, cancellationToken);
@@ -38,17 +47,60 @@ public sealed class PaymentsController : ControllerBase
         var response = new CreatePaymentResponse(
             result.Id,
             result.TripId,
-            result.PaymentOptionId,
+            result.PaymentMethod,
             result.Amount,
             result.Status,
             result.IdempotencyKey,
-            result.CreatedAt
+            result.CreatedAt,
+            result.HasOnlineCheckout ? Url.Action(nameof(Checkout), new { id = result.Id }) : null
         );
 
         return StatusCode(StatusCodes.Status201Created, response);
     }
 
-    [HttpGet("{id:long}")]
+    [HttpGet("{id:long}/checkout")]
+    public async Task<IActionResult> Checkout(
+        long id,
+        [FromServices] IPaymentRepository payments,
+        [FromServices] CheckoutOptions options,
+        [FromServices] LinkGenerator links,
+        CancellationToken cancellationToken)
+    {
+        var payment = await payments.GetByIdAsync(id, cancellationToken)
+            ?? throw new AppException(PaymentErrors.NotFound);
+
+        if (!payment.IsTripCheckout || payment.InvoiceNumber is null
+            || payment.Status is not (PaymentStatus.Pending or PaymentStatus.Processing))
+        {
+            throw new AppException(PaymentErrors.InvalidCheckoutState);
+        }
+
+        if (!options.SePayEnabled)
+        {
+            throw new AppException(PaymentErrors.CheckoutUnavailable);
+        }
+
+        var returnPath = links.GetPathByRouteValues(HttpContext, GetPaymentRoute, new { id }, pathBase: "/api")
+            ?? throw new InvalidOperationException("Payment status URL could not be generated.");
+        var returnUrl = new Uri(new Uri(options.PublicBaseUrl), returnPath);
+        Response.Headers.CacheControl = "no-store";
+        return Content(SePayCheckoutForm.Render(payment, options, returnUrl), "text/html; charset=utf-8");
+    }
+
+    [HttpPost("{id:long}/confirm-cash")]
+    [ProducesResponseType(typeof(CompletePaymentResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<CompletePaymentResponse>> ConfirmCash(
+        long id,
+        [FromServices] CheckoutSettlement settlement,
+        CancellationToken cancellationToken)
+    {
+        var payment = await settlement.ConfirmCashAsync(id, cancellationToken);
+        return Ok(new CompletePaymentResponse(
+            payment.Id, payment.Status.ToString(), payment.ProviderTransactionId!,
+            payment.GatewayToken, payment.PaidAt, payment.UpdatedAt));
+    }
+
+    [HttpGet("{id:long}", Name = GetPaymentRoute)]
     [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<PaymentResponse>> GetById(
@@ -62,8 +114,8 @@ public sealed class PaymentsController : ControllerBase
         var response = new PaymentResponse(
             result.Id,
             result.TripId,
-            result.PaymentOptionId,
-            result.ProviderId,
+            result.PaymentMethod,
+            result.ProviderCode,
             result.ProviderTransactionId,
             result.GatewayToken,
             result.Amount,
@@ -77,11 +129,11 @@ public sealed class PaymentsController : ControllerBase
         return Ok(response);
     }
 
-    [HttpGet("trip/{tripId:long}")]
+    [HttpGet]
     [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<PaymentResponse>> GetByTripId(
-        [FromRoute] long tripId,
+        [FromQuery] long tripId,
         [FromServices] IQueryHandler<GetPaymentByTripIdQuery, GetPaymentByTripIdResult> handler,
         CancellationToken cancellationToken)
     {
@@ -91,8 +143,8 @@ public sealed class PaymentsController : ControllerBase
         var response = new PaymentResponse(
             result.Id,
             result.TripId,
-            result.PaymentOptionId,
-            result.ProviderId,
+            result.PaymentMethod,
+            result.ProviderCode,
             result.ProviderTransactionId,
             result.GatewayToken,
             result.Amount,
@@ -142,8 +194,7 @@ public sealed class PaymentsController : ControllerBase
         var command = new CompletePaymentCommand(
             id,
             request.ProviderTransactionId,
-            request.GatewayToken,
-            request.ResolvedProviderId
+            request.GatewayToken
         );
 
         var result = await handler.HandleAsync(command, cancellationToken);

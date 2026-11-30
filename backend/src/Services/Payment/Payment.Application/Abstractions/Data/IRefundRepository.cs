@@ -20,7 +20,7 @@ public interface IRefundRepository
         string idempotencyKey,
         CancellationToken cancellationToken = default);
 
-    Task AddAsync(
+    Task CreateAsync(
         Refund refund,
         CancellationToken cancellationToken = default);
 

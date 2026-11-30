@@ -9,10 +9,9 @@ using Microsoft.AspNetCore.Mvc;
 namespace MatchingPricing.Presentation.Controllers;
 
 [ApiController]
-[Route("pricing")]
 public sealed class PricingController : ControllerBase
 {
-    [HttpPost("calculate")]
+    [HttpPost("price-calculations")]
     [ProducesResponseType(typeof(CalculatePriceResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<CalculatePriceResponse>> Calculate(
@@ -35,7 +34,7 @@ public sealed class PricingController : ControllerBase
         return Ok(new CalculatePriceResponse(result.Price, result.PricingMethod));
     }
 
-    [HttpPost("estimate")]
+    [HttpPost("price-estimates")]
     [ProducesResponseType(typeof(EstimatePriceResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<EstimatePriceResponse>> Estimate(
         [FromBody] EstimatePriceRequest request,

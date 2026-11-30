@@ -31,8 +31,8 @@ public sealed class GetPaymentByIdHandler : IQueryHandler<GetPaymentByIdQuery, G
         return new GetPaymentByIdResult(
             payment.Id,
             payment.TripId,
-            payment.PaymentOptionId,
-            payment.ProviderId,
+            payment.PaymentMethod,
+            payment.ProviderCode,
             payment.ProviderTransactionId,
             payment.GatewayToken,
             payment.Amount,

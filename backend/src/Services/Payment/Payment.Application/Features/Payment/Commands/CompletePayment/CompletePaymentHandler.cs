@@ -1,6 +1,7 @@
 using BuildingBlocks.SharedKernel.Exceptions;
 using Payment.Application.Abstractions.Data;
 using Payment.Application.Abstractions.Messaging;
+using Payment.Domain.Enumerators;
 using Payment.Domain.Errors;
 
 namespace Payment.Application.Features.Payment.Commands.CompletePayment;
@@ -28,10 +29,20 @@ public sealed class CompletePaymentHandler : ICommandHandler<CompletePaymentComm
             throw new AppException(PaymentErrors.NotFound);
         }
 
+        if (payment.IsTripCheckout || payment.TransferCode is not null
+            || PaymentMethodCodes.IsSupported(payment.PaymentMethod) || payment.ProviderCode == PaymentMethodCodes.SePayProvider)
+        {
+            throw new AppException(PaymentErrors.CheckoutConfirmationRequired);
+        }
+
+        if (payment.Status is not (PaymentStatus.Pending or PaymentStatus.Processing))
+        {
+            throw new AppException(PaymentErrors.InvalidCheckoutState);
+        }
+
         payment.MarkSucceeded(
             command.ProviderTransactionId,
-            command.GatewayToken,
-            command.ResolvedProviderId
+            command.GatewayToken
         );
 
         await _paymentRepository.SaveChangesAsync(cancellationToken);

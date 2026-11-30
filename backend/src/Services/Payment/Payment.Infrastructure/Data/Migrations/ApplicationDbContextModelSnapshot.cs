@@ -97,23 +97,52 @@ namespace Payment.Infrastructure.Data.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<string>("InvoiceNumber")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)");
+
+                    b.Property<bool>("IsTripCheckout")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<DateTimeOffset?>("PaidAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<long>("PaymentOptionId")
-                        .HasColumnType("bigint");
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
-                    b.Property<long?>("ProviderId")
-                        .HasColumnType("bigint");
+                    b.Property<string>("ProviderCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("ProviderTransactionId")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
+
+                    b.Property<string>("TransferAccountNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("TransferBank")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("TransferCode")
+                        .HasMaxLength(27)
+                        .HasColumnType("character varying(27)");
+
+                    b.Property<string>("TransferGateway")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<long>("TripId")
                         .HasColumnType("bigint");
@@ -127,121 +156,28 @@ namespace Payment.Infrastructure.Data.Migrations
                         .IsUnique()
                         .HasFilter("\"IdempotencyKey\" IS NOT NULL");
 
-                    b.HasIndex("PaymentOptionId");
+                    b.HasIndex("InvoiceNumber")
+                        .IsUnique();
 
-                    b.HasIndex("ProviderId");
+                    b.HasIndex("TransferCode")
+                        .IsUnique()
+                        .HasFilter("\"TransferCode\" IS NOT NULL");
 
                     b.HasIndex("TripId");
 
+                    b.HasIndex(new[] { "ProviderTransactionId" }, "IX_payments_SePayGatewayTransactionId")
+                        .IsUnique()
+                        .HasFilter("\"InvoiceNumber\" IS NOT NULL AND \"ProviderTransactionId\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "ProviderTransactionId" }, "IX_payments_SePayTransactionId")
+                        .IsUnique()
+                        .HasFilter("\"TransferCode\" IS NOT NULL AND \"ProviderTransactionId\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "TripId" }, "IX_payments_TripId_ActiveCheckout")
+                        .IsUnique()
+                        .HasFilter("\"IsTripCheckout\" AND \"Status\" IN ('Pending', 'Processing', 'Succeeded')");
+
                     b.ToTable("payments", (string)null);
-                });
-
-            modelBuilder.Entity("Payment.Domain.Entities.PaymentMethod", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<bool>("Active")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(true);
-
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Code")
-                        .IsUnique();
-
-                    b.ToTable("payment_methods", (string)null);
-                });
-
-            modelBuilder.Entity("Payment.Domain.Entities.PaymentOption", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<bool>("Active")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(true);
-
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<long>("MethodId")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)");
-
-                    b.Property<long>("ProviderId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Code")
-                        .IsUnique();
-
-                    b.HasIndex("MethodId");
-
-                    b.HasIndex("ProviderId");
-
-                    b.ToTable("payment_options", (string)null);
-                });
-
-            modelBuilder.Entity("Payment.Domain.Entities.PaymentProvider", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<bool>("Active")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(true);
-
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<string>("HandlerType")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Code")
-                        .IsUnique();
-
-                    b.ToTable("payment_providers", (string)null);
                 });
 
             modelBuilder.Entity("Payment.Domain.Entities.Refund", b =>
@@ -279,6 +215,7 @@ namespace Payment.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
@@ -314,43 +251,6 @@ namespace Payment.Infrastructure.Data.Migrations
                     b.Navigation("Refund");
                 });
 
-            modelBuilder.Entity("Payment.Domain.Entities.Payment", b =>
-                {
-                    b.HasOne("Payment.Domain.Entities.PaymentOption", "Option")
-                        .WithMany()
-                        .HasForeignKey("PaymentOptionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Payment.Domain.Entities.PaymentProvider", "Provider")
-                        .WithMany()
-                        .HasForeignKey("ProviderId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.Navigation("Option");
-
-                    b.Navigation("Provider");
-                });
-
-            modelBuilder.Entity("Payment.Domain.Entities.PaymentOption", b =>
-                {
-                    b.HasOne("Payment.Domain.Entities.PaymentMethod", "Method")
-                        .WithMany("Options")
-                        .HasForeignKey("MethodId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Payment.Domain.Entities.PaymentProvider", "Provider")
-                        .WithMany("Options")
-                        .HasForeignKey("ProviderId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Method");
-
-                    b.Navigation("Provider");
-                });
-
             modelBuilder.Entity("Payment.Domain.Entities.Refund", b =>
                 {
                     b.HasOne("Payment.Domain.Entities.Payment", "Payment")
@@ -365,16 +265,6 @@ namespace Payment.Infrastructure.Data.Migrations
             modelBuilder.Entity("Payment.Domain.Entities.Payment", b =>
                 {
                     b.Navigation("Refunds");
-                });
-
-            modelBuilder.Entity("Payment.Domain.Entities.PaymentMethod", b =>
-                {
-                    b.Navigation("Options");
-                });
-
-            modelBuilder.Entity("Payment.Domain.Entities.PaymentProvider", b =>
-                {
-                    b.Navigation("Options");
                 });
 #pragma warning restore 612, 618
         }

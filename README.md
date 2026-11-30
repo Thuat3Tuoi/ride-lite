@@ -8,7 +8,7 @@ Hệ thống bao gồm 3 dịch vụ nghiệp vụ độc lập, 1 cổng API Ga
 - **ApiGateway**: Đóng vai trò là cổng truy cập tập trung, sử dụng YARP (Yet Another Reverse Proxy) để định tuyến yêu cầu tới các microservice.
 - **Trip Service**: Quản lý thông tin hành khách (Rider), chu trình tạo và cập nhật trạng thái chuyến đi (Trip lifecycle: Requested, Accepted, DriverArrived, InProgress, Completed, Cancelled).
 - **Matching & Pricing Service**: Quản lý tài xế (Driver), tìm kiếm tài xế lân cận theo vị trí GPS, gán cuốc (Assignment) và tính toán ước tính cước phí (Pricing).
-- **Payment Service**: Xử lý giao dịch thanh toán chuyến đi, hỗ trợ nhiều cổng thanh toán (Payment Provider) & phương thức thanh toán, hoàn tiền (Refund), ghi chép sổ cái giao dịch (Ledger Entries).
+- **Payment Service** thu cước chuyến bằng tiền mặt hoặc qua SePay Payment Gateway Sandbox. Dịch vụ cũng có API quản lý hồ sơ hoàn tiền và bút toán.
 - **SharedKernel**: Thư viện hạt nhân dùng chung định nghĩa lỗi tập trung (`ErrorCode`, `ErrorType`, `AppException`).
 
 Thành viên mới vui lòng xem các tài liệu hướng dẫn và báo cáo trong thư mục `docs/`:
@@ -35,11 +35,10 @@ ride-lite/
 │   │       ├── Trip/                                   # Dịch vụ Chuyến đi (Port 5001)
 │   │       ├── MatchingPricing/                        # Dịch vụ Ghép tài xế & Giá (Port 5002)
 │   │       └── Payment/                                # Dịch vụ Thanh toán & Hoàn tiền (Port 5003)
-│   ├── tests/                                          # 9 dự án kiểm thử xUnit (499 test cases passed 100%)
-│   ├── RideLite_Backend.postman_collection.json        # Collection Postman HỢP NHẤT toàn bộ backend (Gateway, Trip, Matching, Payment)
-│   ├── Trip_Service.postman_collection.json            # Collection Postman cho Trip Service
-│   ├── Matching_Pricing_Service.postman_collection.json# Collection Postman cho Matching & Pricing Service
-│   └── Payment_Service.postman_collection.json         # Collection Postman cho Payment Service
+│   └── tests/                                          # Các dự án kiểm thử xUnit
+├── postman/
+│   ├── RideLite_Backend.postman_collection.json        # Collection tổng hợp qua Gateway
+│   └── services/                                       # Collection riêng của Trip, MatchingPricing và Payment
 ├── docs/                                               # Thư mục chứa toàn bộ văn bản và tài liệu dự án
 │   ├── README.md                                       # Danh mục và tóm tắt tài liệu
 │   ├── BAO_CAO_DOI_CHIEU_YEU_CAU.md                   # Báo cáo đối chiếu yêu cầu kiến trúc & mã nguồn
@@ -137,32 +136,70 @@ dotnet run --project src/Gateway/ApiGateway/ApiGateway.csproj --launch-profile h
 
 | Dịch vụ | Cổng | URL Kiểm tra (Health Check) | Kết quả mong đợi |
 | :--- | :--- | :--- | :--- |
-| **ApiGateway** | `5000` | <http://localhost:5000/health> | `{"status":"apigateway active"}` |
+| **ApiGateway** | `5000` | <http://localhost:5000/api/health> | `{"status":"apigateway active"}` |
 | **Trip** | `5001` | <http://localhost:5001/health> | `{"status":"trip-service active"}` |
 | **MatchingPricing** | `5002` | <http://localhost:5002/health> | `{"status":"matchingpricing-service active"}` |
 | **Payment** | `5003` | <http://localhost:5003/health> | `{"status":"payment-service active"}` |
 
 ### Tài liệu OpenAPI & Postman:
 - **OpenAPI JSON**: Truy cập `<service-url>/openapi/v1.json` khi chạy ở profile `http` (môi trường Development).
-- **Postman Collections**: Thư mục `backend/` cung cấp sẵn:
+- **API công khai** dùng prefix `/api` khi gọi Gateway. Gateway bỏ prefix trước khi chuyển request xuống service. [Bảng định tuyến API RideLite](docs/API-PRESERVE-PATH.md)
+- **Postman Collections** nằm trong thư mục `postman/`.
   - `RideLite_Backend.postman_collection.json`: Bộ sưu tập **HỢP NHẤT** toàn bộ 4 dịch vụ (Gateway & Health Checks, Trip, Matching-Pricing, Payment) với biến `baseUrl` mặc định là `http://localhost:5000` (API Gateway).
-  - 3 collection riêng lẻ (`Trip_Service`, `Matching_Pricing_Service`, `Payment_Service`) để kiểm thử độc lập từng microservice.
+  - `postman/services/` chứa ba collection gọi trực tiếp từng microservice.
 
 ---
 
-## 7. Chạy bộ kiểm thử (Testing)
+## 7. Thanh toán tiền mặt và SePay Payment Gateway Sandbox
 
-Dự án sở hữu 499 bài kiểm thử tự động (Unit Test & Integration Test với In-memory SQLite, không phụ thuộc vào PostgreSQL):
+Áp dụng [migration Payment ở mục 5, bước 3](#bước-3-áp-dụng-migration-vào-cơ-sở-dữ-liệu) cho database đã có, đến `DropPaymentCatalog`. API `GET /api/payment-methods` trả về danh sách cố định để khách chọn trực tiếp.
+
+| Phương thức | Mã gửi trong `paymentMethod` |
+| --- | --- |
+| Tiền mặt | `CASH` |
+| QR chuyển khoản VietQR qua SePay | `BANK_TRANSFER` |
+| Thẻ quốc tế qua SePay, gồm Visa, Mastercard và JCB | `CARD` |
+| QR NAPAS (VietQRPay) qua SePay | `NAPAS_BANK_TRANSFER` |
+
+Tiền mặt có sẵn mặc định. Ba phương thức online xuất hiện sau khi cấu hình SePay Sandbox. Bật các phương thức tương ứng trên merchant Sandbox. API chỉ cho phép tạo thanh toán bằng bốn lựa chọn trong bảng. Những giao dịch đã tạo bằng lựa chọn SePay gộp vẫn dùng mã hóa đơn cũ để tiếp tục hoặc nhận IPN.
+
+Trong Postman, mở thư mục **07. SePay Sandbox**, điền `sepayTripId` và `sepayTripFare` của chuyến đang ở `PAYMENT_PENDING`, rồi chọn một request tạo thanh toán. Collection lưu link checkout và ID giao dịch để dùng ở các bước sau. [Collection tổng hợp](postman/RideLite_Backend.postman_collection.json) · [Collection Payment Service](postman/services/Payment_Service.postman_collection.json)
+
+Migration lưu mã phương thức và mã nhà cung cấp trên từng giao dịch rồi xóa `payment_methods`, `payment_options` và `payment_providers`. Client cũ cần chuyển từ `paymentOptionId` sang `paymentMethod` và bỏ `providerId`. Migration xóa danh mục hỗ trợ nâng cấp một chiều. [Các phương thức SePay hỗ trợ](https://developer.sepay.vn/vi/cong-thanh-toan/gioi-thieu)
+
+| Biến trong `.env` của Docker Compose | Biến khi chạy Payment trực tiếp | Giá trị |
+| --- | --- | --- |
+| `SEPAY_SANDBOX_MERCHANT_ID` | `Checkout__MerchantId` | Merchant ID trong Cổng thanh toán Sandbox |
+| `SEPAY_SANDBOX_SECRET_KEY` | `Checkout__MerchantSecretKey` | Secret Key của đơn vị Sandbox, dùng ký form checkout |
+| `SEPAY_SANDBOX_IPN_SECRET_KEY` | `Checkout__IpnSecretKey` | Secret Key do bạn đặt trong cấu hình IPN của SePay |
+| `SEPAY_SANDBOX_PUBLIC_BASE_URL` | `Checkout__PublicBaseUrl` | Địa chỉ gốc công khai của Gateway, ví dụ `https://ridelite.example.com` |
+
+Khi chạy trực tiếp, đặt thêm `Checkout__TripServiceUrl` nếu Trip Service dùng địa chỉ khác `http://localhost:5001`.
+
+1. Sau khi trả khách, chuyến ở trạng thái `PAYMENT_PENDING`. Gọi `GET /api/payment-methods` để lấy mã của phương thức đang dùng được.
+2. Gọi `POST /api/payments` với `tripId`, `paymentMethod`, `amount` bằng cước chuyến và `idempotencyKey` riêng cho lần thanh toán.
+3. Với **tiền mặt**, sau khi đã thu tiền, backend gọi trực tiếp `POST /payments/{id}/confirm-cash` trên Payment Service nội bộ (cổng `5003` khi chạy ở máy local).
+4. Với **QR ngân hàng**, **Thẻ quốc tế** hoặc **QR NAPAS**, mở `checkoutUrl` trong trình duyệt trên cùng địa chỉ Gateway. Form gửi tới SePay Sandbox có trường `payment_method` đã ký để mở thẳng phương thức khách vừa chọn.
+5. Cổng SePay chuyển trình duyệt về `GET /api/payments/{id}` để xem trạng thái. Payment Service ghi nhận thành công khi nhận IPN `ORDER_PAID` hợp lệ và đối chiếu đúng mã hóa đơn, phương thức, số tiền và tiền tệ. Nếu vừa quay về mà trạng thái còn `Pending`, tải lại trạng thái sau khi IPN được gửi tới.
+6. Khi xác nhận thành công, Payment gọi `POST /trips/{id}/mark-paid` trực tiếp trên Trip Service. Chỉ khi Trip có trạng thái `PAID` cùng ID thanh toán hợp lệ, client mới gọi `POST /api/trips/{id}/complete` để kết thúc chuyến.
+
+API `cancel` của Payment hỗ trợ hủy giao dịch tiền mặt đang chờ thu. Hóa đơn SePay có thể vẫn thanh toán được tại cổng nên API trả `409` nếu yêu cầu hủy tại RideLite. Mở lại `checkoutUrl` của giao dịch đang chờ để tiếp tục thanh toán.
+
+API hoàn tiền yêu cầu giao dịch gốc ở `Succeeded` và số tiền còn đủ sau khi trừ các khoản hoàn đang chờ, đang xử lý hoặc đã thành công. Hồ sơ hoàn tiền và bút toán sử dụng các API nghiệp vụ riêng. Việc chuyển tiền hoàn qua SePay và ghi sổ tự động chưa được tích hợp.
+
+Trong **Cổng thanh toán → Cấu hình → IPN** của Sandbox, chọn kiểu xác thực **Secret Key** và đặt IPN URL là `https://<gateway>/api/payment-notifications/sepay`. Khóa tại đây được gửi qua `X-Secret-Key`. Tham khảo [SePay Sandbox](https://developer.sepay.vn/vi/cong-thanh-toan/sandbox) và [IPN Cổng thanh toán](https://developer.sepay.vn/vi/cong-thanh-toan/IPN).
+
+## 8. Chạy bộ kiểm thử (Testing)
+
+Chạy bộ unit test và integration test với SQLite in-memory.
 
 ```bash
 cd backend
 dotnet test RideLite.slnx
 ```
 
-Kết quả mong đợi: Toàn bộ 499 bài test đều vượt qua (`Passed! 499 passed, 0 failed`).
-
 ---
 
-## 8. Tài liệu chi tiết
+## 9. Tài liệu chi tiết
 Chi tiết về cấu hình nâng cao, đổi cổng, biến môi trường và xử lý lỗi cụ thể xem tại:
 👉 [**Hướng dẫn cài đặt chi tiết (docs/HUONG_DAN_CAI_DAT.md)**](docs/HUONG_DAN_CAI_DAT.md)

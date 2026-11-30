@@ -3,6 +3,7 @@ using BuildingBlocks.SharedKernel.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using Payment.Domain.Errors;
 
 namespace Payment.Presentation.ExceptionHandlers;
 
@@ -31,9 +32,9 @@ public sealed class GlobalExceptionHandler(
             error = SystemErrors.InternalError;
         }
 
-        var statusCode = exception is AppException
-            ? MapStatusCode(error.Type)
-            : StatusCodes.Status500InternalServerError;
+        var statusCode = error == PaymentErrors.CheckoutUnavailable
+            ? StatusCodes.Status503ServiceUnavailable
+            : MapStatusCode(error.Type);
 
         context.Response.StatusCode = statusCode;
 

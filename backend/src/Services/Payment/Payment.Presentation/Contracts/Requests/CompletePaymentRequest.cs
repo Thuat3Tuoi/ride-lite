@@ -11,7 +11,5 @@ public sealed class CompletePaymentRequest
     [StringLength(255, ErrorMessage = "GatewayToken cannot exceed 255 characters.")]
     public string? GatewayToken { get; init; }
 
-    [Range(1, long.MaxValue, ErrorMessage = "ResolvedProviderId must be greater than 0.")]
-    public long? ResolvedProviderId { get; init; }
 }
 

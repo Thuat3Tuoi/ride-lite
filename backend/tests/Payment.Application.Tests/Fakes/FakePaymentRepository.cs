@@ -25,6 +25,11 @@ public sealed class FakePaymentRepository : IPaymentRepository
         return Task.FromResult(Payments.FirstOrDefault(x => x.IdempotencyKey == idempotencyKey));
     }
 
+    public Task<PaymentEntity?> GetByInvoiceNumberAsync(string invoiceNumber, CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(Payments.FirstOrDefault(x => x.InvoiceNumber == invoiceNumber));
+    }
+
     public Task<bool> ExistsByIdempotencyKeyAsync(string idempotencyKey, CancellationToken cancellationToken = default)
     {
         return Task.FromResult(Payments.Any(x => x.IdempotencyKey == idempotencyKey));

@@ -1,17 +1,11 @@
 using System.Text.Json.Serialization;
 using MatchingPricing.Infrastructure;
-using MatchingPricing.Presentation.Conventions;
 using MatchingPricing.Presentation.ExceptionHandlers;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var routePrefix = builder.Configuration["RoutePrefix"] ?? "api/matching";
-
 // Presentation
-builder.Services.AddControllers(options =>
-    {
-        options.Conventions.Add(new GlobalRoutePrefixConvention(routePrefix));
-    })
+builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
@@ -28,16 +22,18 @@ builder.Services.AddOpenApi();
 var app = builder.Build();
 
 app.UseExceptionHandler();
-
-app.MapGet("/health", () => Results.Ok(new 
+app.Use(async (context, next) =>
 {
-    status = "matchingpricing-service active"
-}));
+    if (context.Request.Headers["X-RideLite-PathBase"] == "/api")
+    {
+        context.Request.PathBase = "/api";
+    }
 
-app.MapGet("/api/matching/health", () => Results.Ok(new 
-{
-    status = "matchingpricing-service active"
-}));
+    await next(context);
+});
+
+app.MapGet("/health", Health);
+app.MapGet("/health/drivers", Health);
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -50,5 +46,7 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+static IResult Health() => Results.Ok(new { status = "matchingpricing-service active" });
 
 public partial class Program { }

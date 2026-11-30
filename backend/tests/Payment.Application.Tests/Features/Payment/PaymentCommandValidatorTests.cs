@@ -21,7 +21,7 @@ public sealed class PaymentCommandValidatorTests
     [Fact]
     public void CreatePayment_WithValidData_ShouldBeValid()
     {
-        var command = new CreatePaymentCommand(1, 1, 50000m, "idem-1", 1);
+        var command = new CreatePaymentCommand(1, "CASH", 50000m, "idem-1");
         var result = _createValidator.Validate(command);
         Assert.True(result.IsValid);
     }
@@ -31,21 +31,21 @@ public sealed class PaymentCommandValidatorTests
     [InlineData(-1)]
     public void CreatePayment_WithInvalidTripId_ShouldHaveInvalidTripIdError(long tripId)
     {
-        var command = new CreatePaymentCommand(tripId, 1, 50000m);
+        var command = new CreatePaymentCommand(tripId, "CASH", 50000m);
         var result = _createValidator.Validate(command);
         Assert.False(result.IsValid);
         Assert.Equal(PaymentErrors.InvalidTripId, result.Errors[0].CustomState);
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(-1)]
-    public void CreatePayment_WithInvalidPaymentOptionId_ShouldHaveInvalidOptionIdError(long optionId)
+    [InlineData("")]
+    [InlineData("MOMO")]
+    public void CreatePayment_WithUnsupportedMethod_ShouldHaveUnsupportedMethodError(string method)
     {
-        var command = new CreatePaymentCommand(1, optionId, 50000m);
+        var command = new CreatePaymentCommand(1, method, 50000m);
         var result = _createValidator.Validate(command);
         Assert.False(result.IsValid);
-        Assert.Equal(PaymentErrors.InvalidOptionId, result.Errors[0].CustomState);
+        Assert.Equal(PaymentErrors.PaymentMethodUnsupported, result.Errors[0].CustomState);
     }
 
     [Theory]
@@ -53,7 +53,7 @@ public sealed class PaymentCommandValidatorTests
     [InlineData(-5000)]
     public void CreatePayment_WithInvalidAmount_ShouldHaveInvalidAmountError(decimal amount)
     {
-        var command = new CreatePaymentCommand(1, 1, amount);
+        var command = new CreatePaymentCommand(1, "CASH", amount);
         var result = _createValidator.Validate(command);
         Assert.False(result.IsValid);
         Assert.Equal(PaymentErrors.InvalidAmount, result.Errors[0].CustomState);
@@ -62,19 +62,10 @@ public sealed class PaymentCommandValidatorTests
     [Fact]
     public void CreatePayment_WithLongIdempotencyKey_ShouldHaveInvalidParametersError()
     {
-        var command = new CreatePaymentCommand(1, 1, 50000m, new string('a', 129));
+        var command = new CreatePaymentCommand(1, "CASH", 50000m, new string('a', 129));
         var result = _createValidator.Validate(command);
         Assert.False(result.IsValid);
         Assert.Equal(PaymentErrors.InvalidParameters, result.Errors[0].CustomState);
-    }
-
-    [Fact]
-    public void CreatePayment_WithInvalidProviderId_ShouldHaveInvalidProviderIdError()
-    {
-        var command = new CreatePaymentCommand(1, 1, 50000m, "key", -1);
-        var result = _createValidator.Validate(command);
-        Assert.False(result.IsValid);
-        Assert.Equal(PaymentErrors.InvalidProviderId, result.Errors[0].CustomState);
     }
 
     [Fact]

@@ -278,16 +278,22 @@ public class TripTests
     }
 
     [Fact]
-    public void CompleteTrip_WhenInProgress_ShouldTransitionToCompleted()
+    public void CompleteTrip_RequiresPaymentBeforeTransitioningToCompleted()
     {
         var trip = CreateDefaultTrip();
         trip.AcceptDriver(99L);
         trip.DriverArrive();
         trip.StartTrip();
 
+        Assert.Throws<InvalidOperationException>(() => trip.CompleteTrip());
+        trip.DropOff();
+        Assert.Throws<InvalidOperationException>(() => trip.CompleteTrip());
+        Assert.Null(trip.PaymentId);
+        trip.MarkPaymentSuccessful(123L);
         trip.CompleteTrip();
 
         Assert.Equal(TripStatus.COMPLETED, trip.Status);
+        Assert.Equal(123L, trip.PaymentId);
         Assert.NotNull(trip.CompletedAt);
     }
 
@@ -325,6 +331,8 @@ public class TripTests
         trip.AcceptDriver(99L);
         trip.DriverArrive();
         trip.StartTrip();
+        trip.DropOff();
+        trip.MarkPaymentSuccessful(123L);
         trip.CompleteTrip();
 
         Assert.Throws<InvalidOperationException>(() =>
@@ -375,6 +383,8 @@ public class TripTests
         trip.StartTrip();
         Assert.Equal(TripStatus.IN_PROGRESS, trip.Status);
 
+        trip.DropOff();
+        trip.MarkPaymentSuccessful(123L);
         trip.CompleteTrip();
         Assert.Equal(TripStatus.COMPLETED, trip.Status);
     }

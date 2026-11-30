@@ -17,7 +17,7 @@ public sealed class CancelPaymentHandlerTests
         var repository = new FakePaymentRepository();
         var payment = PaymentEntity.Create(
             tripId: 100,
-            paymentOptionId: 1,
+            paymentMethod: "CASH",
             amount: 50000m
         );
         await repository.AddAsync(payment);
@@ -52,13 +52,13 @@ public sealed class CancelPaymentHandlerTests
     }
 
     [Fact]
-    public async Task Cancel_AlreadySucceededPayment_ShouldThrowInvalidOperationException()
+    public async Task Cancel_AlreadySucceededPayment_ShouldReturnConflict()
     {
         // Arrange
         var repository = new FakePaymentRepository();
         var payment = PaymentEntity.Create(
             tripId: 100,
-            paymentOptionId: 1,
+            paymentMethod: "CASH",
             amount: 50000m
         );
         payment.MarkSucceeded("txn-12345");
@@ -68,10 +68,11 @@ public sealed class CancelPaymentHandlerTests
         var command = new CancelPaymentCommand(payment.Id);
 
         // Act + Assert
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        var exception = await Assert.ThrowsAsync<AppException>(
             () => handler.HandleAsync(command)
         );
 
+        Assert.Equal(PaymentErrors.InvalidCheckoutState, exception.Error);
         Assert.False(repository.Saved);
     }
 }

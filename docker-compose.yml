@@ -39,9 +39,8 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_trip;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-01052005}"
-      RoutePrefix: "api/trip"
     ports:
-      - "${TRIP_PORT:-5001}:5001"
+      - "127.0.0.1:${TRIP_PORT:-5001}:5001"
     depends_on:
       postgres:
         condition: service_healthy
@@ -57,7 +56,6 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_matching_pricing;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-01052005}"
-      RoutePrefix: "api/matching"
     ports:
       - "${MATCHING_PORT:-5002}:5002"
     depends_on:
@@ -75,13 +73,17 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_payment;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-01052005}"
-      RoutePrefix: "api/payment"
+      Checkout__TripServiceUrl: "http://trip-service:5001"
+      Checkout__MerchantId: "${SEPAY_SANDBOX_MERCHANT_ID:-}"
+      Checkout__MerchantSecretKey: "${SEPAY_SANDBOX_SECRET_KEY:-}"
+      Checkout__IpnSecretKey: "${SEPAY_SANDBOX_IPN_SECRET_KEY:-}"
+      Checkout__PublicBaseUrl: "${SEPAY_SANDBOX_PUBLIC_BASE_URL:-}"
       Smtp__Host: "mailpit"
       Smtp__Port: "1025"
       Smtp__FromEmail: "noreply@ridelite.local"
       Smtp__FromName: "RideLite Payment Service"
     ports:
-      - "${PAYMENT_PORT:-5003}:5003"
+      - "127.0.0.1:${PAYMENT_PORT:-5003}:5003"
     depends_on:
       postgres:
         condition: service_healthy

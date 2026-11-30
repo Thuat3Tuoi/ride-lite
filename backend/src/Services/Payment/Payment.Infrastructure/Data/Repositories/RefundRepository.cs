@@ -1,6 +1,11 @@
+using System.Data;
+using BuildingBlocks.SharedKernel.Exceptions;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Payment.Application.Abstractions.Data;
 using Payment.Domain.Entities;
+using Payment.Domain.Enumerators;
+using Payment.Domain.Errors;
 using Payment.Infrastructure.Data.DataContext;
 
 namespace Payment.Infrastructure.Data.Repositories;
@@ -51,22 +56,65 @@ public sealed class RefundRepository : IRefundRepository
         );
     }
 
-    public async Task AddAsync(
+    public async Task CreateAsync(
         Refund refund,
         CancellationToken cancellationToken = default)
     {
-        await _context.Refunds.AddAsync(
-            refund,
-            cancellationToken
-        );
+        try
+        {
+            // Check and reserve the refundable balance in the same transaction.
+            await using var transaction = await _context.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable, cancellationToken);
+
+            var payment = await _context.Payments.AsNoTracking()
+                .SingleOrDefaultAsync(p => p.Id == refund.PaymentId, cancellationToken)
+                ?? throw new AppException(PaymentErrors.NotFound);
+
+            if (payment.Status != PaymentStatus.Succeeded)
+            {
+                throw new AppException(PaymentErrors.PaymentNotRefundable);
+            }
+
+            var reserved = await _context.Refunds
+                .Where(r => r.PaymentId == refund.PaymentId && r.Status != RefundStatus.Failed)
+                .SumAsync(r => r.Amount, cancellationToken);
+
+            if (refund.Amount > payment.Amount - reserved)
+            {
+                throw new AppException(PaymentErrors.RefundAmountExceedsBalance);
+            }
+
+            _context.Refunds.Add(refund);
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_refunds_IdempotencyKey" })
+        {
+            throw new AppException(PaymentErrors.DuplicateRefundIdempotencyKey);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.SerializationFailure })
+        {
+            throw new AppException(PaymentErrors.RefundConcurrentUpdate);
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.SerializationFailure)
+        {
+            throw new AppException(PaymentErrors.RefundConcurrentUpdate);
+        }
     }
 
     public async Task SaveChangesAsync(
         CancellationToken cancellationToken = default)
     {
-        await _context.SaveChangesAsync(
-            cancellationToken
-        );
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new AppException(PaymentErrors.InvalidRefundState);
+        }
     }
 }
 

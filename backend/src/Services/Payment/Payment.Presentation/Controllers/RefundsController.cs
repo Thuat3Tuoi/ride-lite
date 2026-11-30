@@ -18,6 +18,7 @@ public sealed class RefundsController : ControllerBase
     [HttpPost]
     [ProducesResponseType(typeof(CreateRefundResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<CreateRefundResponse>> Create(
         [FromBody] CreateRefundRequest request,
@@ -73,10 +74,10 @@ public sealed class RefundsController : ControllerBase
         return Ok(response);
     }
 
-    [HttpGet("payment/{paymentId:long}")]
+    [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<RefundResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<RefundResponse>>> GetByPaymentId(
-        [FromRoute] long paymentId,
+        [FromQuery] long paymentId,
         [FromServices] IQueryHandler<GetRefundsByPaymentIdQuery, GetRefundsByPaymentIdResult> handler,
         CancellationToken cancellationToken)
     {

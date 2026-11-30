@@ -29,6 +29,24 @@ public static class PaymentErrors
         ErrorType.Conflict
     );
 
+    public static readonly ErrorCode InvalidCheckoutState = new(
+        2007,
+        "The payment or trip is not in a state that permits this operation.",
+        ErrorType.Conflict
+    );
+
+    public static readonly ErrorCode CheckoutConfirmationRequired = new(
+        2008,
+        "Use the confirmation flow for the selected payment method.",
+        ErrorType.Conflict
+    );
+
+    public static readonly ErrorCode CheckoutUnavailable = new(
+        2009,
+        "The payment method or trip service is currently unavailable.",
+        ErrorType.Internal
+    );
+
     // Refund (2010 - 2019)
     public static readonly ErrorCode RefundNotFound = new(
         2010,
@@ -42,42 +60,27 @@ public static class PaymentErrors
         ErrorType.Conflict
     );
 
-    // PaymentMethod (2020 - 2029)
-    public static readonly ErrorCode PaymentMethodNotFound = new(
-        2020,
-        "Payment method not found.",
-        ErrorType.NotFound
-    );
-
-    public static readonly ErrorCode PaymentMethodAlreadyExists = new(
-        2021,
-        "Payment method already exists.",
+    public static readonly ErrorCode PaymentNotRefundable = new(
+        2014,
+        "Only a successful payment can be refunded.",
         ErrorType.Conflict
     );
 
-    // PaymentOption (2030 - 2039)
-    public static readonly ErrorCode PaymentOptionNotFound = new(
-        2030,
-        "Payment option not found.",
-        ErrorType.NotFound
-    );
-
-    public static readonly ErrorCode PaymentOptionAlreadyExists = new(
-        2031,
-        "Payment option already exists.",
+    public static readonly ErrorCode RefundAmountExceedsBalance = new(
+        2015,
+        "The refund amount exceeds the remaining refundable balance.",
         ErrorType.Conflict
     );
 
-    // PaymentProvider (2040 - 2049)
-    public static readonly ErrorCode PaymentProviderNotFound = new(
-        2040,
-        "Payment provider not found.",
-        ErrorType.NotFound
+    public static readonly ErrorCode RefundConcurrentUpdate = new(
+        2016,
+        "The refundable balance is being updated. Retry the refund request.",
+        ErrorType.Conflict
     );
 
-    public static readonly ErrorCode PaymentProviderAlreadyExists = new(
-        2041,
-        "Payment provider already exists.",
+    public static readonly ErrorCode InvalidRefundState = new(
+        2017,
+        "The refund is not in a state that permits this operation.",
         ErrorType.Conflict
     );
 
@@ -94,7 +97,7 @@ public static class PaymentErrors
         ErrorType.Conflict
     );
 
-    // Validation (2000, 2005-2006, 2012-2013, 2022-2023, 2032, 2042, 2052)
+    // Validation
     public static readonly ErrorCode InvalidParameters = new(
         2000,
         "Invalid payment parameters.",
@@ -125,27 +128,9 @@ public static class PaymentErrors
         ErrorType.Validation
     );
 
-    public static readonly ErrorCode InvalidMethodId = new(
-        2022,
-        "Payment method ID must be a positive value.",
-        ErrorType.Validation
-    );
-
-    public static readonly ErrorCode InvalidName = new(
-        2023,
-        "Name cannot be empty.",
-        ErrorType.Validation
-    );
-
-    public static readonly ErrorCode InvalidOptionId = new(
-        2032,
-        "Payment option ID must be a positive value.",
-        ErrorType.Validation
-    );
-
-    public static readonly ErrorCode InvalidProviderId = new(
-        2042,
-        "Payment provider ID must be a positive value.",
+    public static readonly ErrorCode PaymentMethodUnsupported = new(
+        2024,
+        "This payment method is not supported.",
         ErrorType.Validation
     );
 

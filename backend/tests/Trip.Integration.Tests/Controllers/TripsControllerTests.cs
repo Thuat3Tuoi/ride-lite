@@ -12,7 +12,7 @@ public sealed class TripsControllerTests
 {
     private static async Task<long> CreateRiderAsync(HttpClient client, string phone)
     {
-        var response = await client.PostAsJsonAsync("/api/trip/riders", new CreateRiderRequest(
+        var response = await client.PostAsJsonAsync("/riders", new CreateRiderRequest(
             "Test Rider",
             phone,
             new DateOnly(1993, 3, 3)
@@ -40,7 +40,7 @@ public sealed class TripsControllerTests
             ClientFare: 1000m // Client offers very low fare
         );
 
-        var response = await client.PostAsJsonAsync("/api/trip/trips", request);
+        var response = await client.PostAsJsonAsync("/trips", request);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<TripResponse>();
@@ -69,7 +69,7 @@ public sealed class TripsControllerTests
             DropoffLongitude: 106.72m
         );
 
-        var response = await client.PostAsJsonAsync("/api/trip/trips", request);
+        var response = await client.PostAsJsonAsync("/trips", request);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
@@ -83,7 +83,7 @@ public sealed class TripsControllerTests
         var riderId = await CreateRiderAsync(client, "0922000002");
 
         // 1. Create Trip (REQUESTED)
-        var createResponse = await client.PostAsJsonAsync("/api/trip/trips", new CreateTripRequest(
+        var createResponse = await client.PostAsJsonAsync("/trips", new CreateTripRequest(
             riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m));
         var trip = await createResponse.Content.ReadFromJsonAsync<TripResponse>();
         Assert.NotNull(trip);
@@ -91,28 +91,45 @@ public sealed class TripsControllerTests
         var tripId = trip.Id;
 
         // Confirm Quote -> SEARCHING_DRIVER
-        var confirmResponse = await client.PostAsJsonAsync($"/api/trip/trips/{tripId}/confirm-quote", new { });
+        var confirmResponse = await client.PostAsJsonAsync($"/trips/{tripId}/confirm-quote", new { });
         Assert.Equal(HttpStatusCode.OK, confirmResponse.StatusCode);
 
         // 2. Accept Driver -> DRIVER_ACCEPTED
-        var acceptResponse = await client.PostAsJsonAsync($"/api/trip/trips/{tripId}/accept-driver",
+        var acceptResponse = await client.PostAsJsonAsync($"/trips/{tripId}/accept-driver",
             new AcceptTripDriverRequest(555L));
         Assert.Equal(HttpStatusCode.OK, acceptResponse.StatusCode);
 
         // 3. Driver Arrived -> DRIVER_ARRIVED
-        var arrivedResponse = await client.PostAsJsonAsync($"/api/trip/trips/{tripId}/driver-arrived", new { });
+        var arrivedResponse = await client.PostAsJsonAsync($"/trips/{tripId}/driver-arrived", new { });
         Assert.Equal(HttpStatusCode.OK, arrivedResponse.StatusCode);
 
         // 4. Start Trip -> IN_PROGRESS
-        var startResponse = await client.PostAsJsonAsync($"/api/trip/trips/{tripId}/start", new { });
+        var startResponse = await client.PostAsJsonAsync($"/trips/{tripId}/start", new { });
         Assert.Equal(HttpStatusCode.OK, startResponse.StatusCode);
 
-        // 5. Complete Trip -> COMPLETED
-        var completeResponse = await client.PostAsJsonAsync($"/api/trip/trips/{tripId}/complete", new { });
+        var prematureCompletion = await client.PostAsJsonAsync($"/trips/{tripId}/complete", new { });
+        Assert.Equal(HttpStatusCode.BadRequest, prematureCompletion.StatusCode);
+
+        var droppedOff = await client.PostAsJsonAsync($"/trips/{tripId}/dropoff", new { });
+        Assert.Equal(HttpStatusCode.OK, droppedOff.StatusCode);
+        var unpaidCompletion = await client.PostAsJsonAsync($"/trips/{tripId}/complete", new { });
+        Assert.Equal(HttpStatusCode.BadRequest, unpaidCompletion.StatusCode);
+
+        var payment = new MarkTripPaidRequest { PaymentId = 123L };
+        var confirmed = await client.PostAsJsonAsync($"/trips/{tripId}/mark-paid", payment);
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+
+        var completeResponse = await client.PostAsJsonAsync($"/trips/{tripId}/complete", new { });
         Assert.Equal(HttpStatusCode.OK, completeResponse.StatusCode);
 
-        // 6. Verify final state via GET /api/trip/trips/{id}
-        var getResponse = await client.GetAsync($"/api/trip/trips/{tripId}");
+        var retry = await client.PostAsJsonAsync($"/trips/{tripId}/mark-paid", payment);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        var otherPayment = await client.PostAsJsonAsync($"/trips/{tripId}/mark-paid",
+            new MarkTripPaidRequest { PaymentId = 124L });
+        Assert.Equal(HttpStatusCode.BadRequest, otherPayment.StatusCode);
+
+        // 6. Verify final state via GET /trips/{id}
+        var getResponse = await client.GetAsync($"/trips/{tripId}");
         var finalTrip = await getResponse.Content.ReadFromJsonAsync<TripResponse>();
         Assert.NotNull(finalTrip);
         Assert.Equal("COMPLETED", finalTrip.Status);
@@ -131,15 +148,15 @@ public sealed class TripsControllerTests
         await factory.InitializeDatabaseAsync();
 
         var riderId = await CreateRiderAsync(client, "0922000003");
-        var createResponse = await client.PostAsJsonAsync("/api/trip/trips", new CreateTripRequest(
+        var createResponse = await client.PostAsJsonAsync("/trips", new CreateTripRequest(
             riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m));
         var trip = await createResponse.Content.ReadFromJsonAsync<TripResponse>();
 
-        var cancelResponse = await client.PostAsJsonAsync($"/api/trip/trips/{trip!.Id}/cancel",
+        var cancelResponse = await client.PostAsJsonAsync($"/trips/{trip!.Id}/cancel",
             new CancelTripRequest(CancelledBy.RIDER, "Found another ride"));
         Assert.Equal(HttpStatusCode.OK, cancelResponse.StatusCode);
 
-        var getResponse = await client.GetAsync($"/api/trip/trips/{trip.Id}");
+        var getResponse = await client.GetAsync($"/trips/{trip.Id}");
         var cancelledTrip = await getResponse.Content.ReadFromJsonAsync<TripResponse>();
         Assert.NotNull(cancelledTrip);
         Assert.Equal("CANCELLED", cancelledTrip.Status);
@@ -156,14 +173,14 @@ public sealed class TripsControllerTests
         await factory.InitializeDatabaseAsync();
 
         var riderId = await CreateRiderAsync(client, "0922000004");
-        var createResponse = await client.PostAsJsonAsync("/api/trip/trips", new CreateTripRequest(
+        var createResponse = await client.PostAsJsonAsync("/trips", new CreateTripRequest(
             riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m, AutoConfirmQuote: true));
         var trip = await createResponse.Content.ReadFromJsonAsync<TripResponse>();
 
-        var response = await client.PostAsJsonAsync($"/api/trip/trips/{trip!.Id}/no-driver", new { });
+        var response = await client.PostAsJsonAsync($"/trips/{trip!.Id}/no-driver", new { });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var getResponse = await client.GetAsync($"/api/trip/trips/{trip.Id}");
+        var getResponse = await client.GetAsync($"/trips/{trip.Id}");
         var finalTrip = await getResponse.Content.ReadFromJsonAsync<TripResponse>();
         Assert.NotNull(finalTrip);
         Assert.Equal("NO_DRIVER_FOUND", finalTrip.Status);
@@ -187,27 +204,36 @@ public sealed class TripsControllerTests
         await factory.InitializeDatabaseAsync();
 
         var riderId = await CreateRiderAsync(client, "0922000005");
-        var createResponse = await client.PostAsJsonAsync("/api/trip/trips", new CreateTripRequest(
+        var createResponse = await client.PostAsJsonAsync("/trips", new CreateTripRequest(
             riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m, AutoConfirmQuote: true));
         var trip = await createResponse.Content.ReadFromJsonAsync<TripResponse>();
 
         // accept-driver -> driver-arrived -> start
-        await client.PostAsJsonAsync($"/api/trip/trips/{trip!.Id}/accept-driver", new AcceptTripDriverRequest(123L));
-        await client.PostAsJsonAsync($"/api/trip/trips/{trip.Id}/driver-arrived", new { });
-        await client.PostAsJsonAsync($"/api/trip/trips/{trip.Id}/start", new { });
+        await client.PostAsJsonAsync($"/trips/{trip!.Id}/accept-driver", new AcceptTripDriverRequest(123L));
+        await client.PostAsJsonAsync($"/trips/{trip.Id}/driver-arrived", new { });
+        await client.PostAsJsonAsync($"/trips/{trip.Id}/start", new { });
 
         // dropoff -> PAYMENT_PENDING
-        var dropoffResp = await client.PostAsJsonAsync($"/api/trip/trips/{trip.Id}/dropoff", new { });
+        var dropoffResp = await client.PostAsJsonAsync($"/trips/{trip.Id}/dropoff", new { });
         Assert.Equal(HttpStatusCode.OK, dropoffResp.StatusCode);
 
         // mark-paid -> PAID
-        var markPaidResp = await client.PostAsJsonAsync($"/api/trip/trips/{trip.Id}/mark-paid", new MarkTripPaidRequest { PaymentId = 888L });
+        var markPaidResp = await client.PostAsJsonAsync($"/trips/{trip.Id}/mark-paid", new MarkTripPaidRequest { PaymentId = 888L });
         Assert.Equal(HttpStatusCode.OK, markPaidResp.StatusCode);
 
-        var getResponse = await client.GetAsync($"/api/trip/trips/{trip.Id}");
+        var getResponse = await client.GetAsync($"/trips/{trip.Id}");
         var finalTrip = await getResponse.Content.ReadFromJsonAsync<TripResponse>();
         Assert.NotNull(finalTrip);
         Assert.Equal("PAID", finalTrip.Status);
+
+        foreach (var filter in new[] { $"riderId={riderId}", "driverId=123", "status=PAID" })
+        {
+            var trips = await client.GetFromJsonAsync<TripResponse[]>($"/trips?{filter}");
+            Assert.Contains(trips!, item => item.Id == trip.Id);
+        }
+
+        using var ambiguous = await client.GetAsync($"/trips?riderId={riderId}&status=PAID");
+        Assert.Equal(HttpStatusCode.BadRequest, ambiguous.StatusCode);
     }
 
     [Fact]
@@ -218,17 +244,17 @@ public sealed class TripsControllerTests
         await factory.InitializeDatabaseAsync();
 
         var riderId = await CreateRiderAsync(client, "0922000006");
-        var createResponse = await client.PostAsJsonAsync("/api/trip/trips", new CreateTripRequest(
+        var createResponse = await client.PostAsJsonAsync("/trips", new CreateTripRequest(
             riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m, AutoConfirmQuote: false));
         var trip = await createResponse.Content.ReadFromJsonAsync<TripResponse>();
         Assert.NotNull(trip);
         Assert.Equal("REQUESTED", trip.Status);
 
-        var rejectResp = await client.PostAsJsonAsync($"/api/trip/trips/{trip.Id}/reject-quote",
+        var rejectResp = await client.PostAsJsonAsync($"/trips/{trip.Id}/reject-quote",
             new RejectTripQuoteRequest { Reason = "Price is too high" });
         Assert.Equal(HttpStatusCode.OK, rejectResp.StatusCode);
 
-        var getResponse = await client.GetAsync($"/api/trip/trips/{trip.Id}");
+        var getResponse = await client.GetAsync($"/trips/{trip.Id}");
         var finalTrip = await getResponse.Content.ReadFromJsonAsync<TripResponse>();
         Assert.NotNull(finalTrip);
         Assert.Equal("CANCELLED", finalTrip.Status);
@@ -242,7 +268,7 @@ public sealed class TripsControllerTests
         using var factory = new TripApiFactory();
         using var client = factory.CreateClient();
 
-        var response = await client.PostAsJsonAsync("/api/trip/trips/quote", new TripQuoteRequest
+        var response = await client.PostAsJsonAsync("/trip-quotes", new TripQuoteRequest
         {
             PickupLatitude = 10.7725m,
             PickupLongitude = 106.6980m,

@@ -115,3 +115,229 @@ VALUES ('20261109041708_InitialCreate', '10.0.14');
 
 COMMIT;
 
+START TRANSACTION;
+ALTER TABLE payments ADD "CheckoutType" character varying(16);
+
+ALTER TABLE payments ADD "TransferAccountNumber" character varying(64);
+
+ALTER TABLE payments ADD "TransferBank" character varying(64);
+
+ALTER TABLE payments ADD "TransferCode" character varying(27);
+
+ALTER TABLE payments ADD "TransferGateway" character varying(64);
+
+CREATE UNIQUE INDEX "IX_payments_SePayTransactionId" ON payments ("ProviderTransactionId") WHERE "CheckoutType" = 'SePay' AND "ProviderTransactionId" IS NOT NULL;
+
+CREATE UNIQUE INDEX "IX_payments_TransferCode" ON payments ("TransferCode") WHERE "TransferCode" IS NOT NULL;
+
+CREATE UNIQUE INDEX "IX_payments_TripId_ActiveCheckout" ON payments ("TripId") WHERE "CheckoutType" IS NOT NULL AND "Status" IN ('Pending', 'Processing', 'Succeeded');
+
+INSERT INTO payment_methods ("Code", "Name")
+VALUES ('CASH', 'Tiền mặt'), ('VIETQR', 'Chuyển khoản VietQR')
+ON CONFLICT ("Code") DO NOTHING;
+
+INSERT INTO payment_providers ("Code", "Name", "HandlerType")
+VALUES ('CASH', 'Tiền mặt', 'Cod'), ('SEPAY', 'SePay', 'SePay')
+ON CONFLICT ("Code") DO NOTHING;
+
+INSERT INTO payment_options ("MethodId", "ProviderId", "Code", "Name")
+SELECT m."Id", p."Id", 'CASH', 'Tiền mặt'
+FROM payment_methods m CROSS JOIN payment_providers p
+WHERE m."Code" = 'CASH' AND p."Code" = 'CASH' AND p."HandlerType" = 'Cod'
+UNION ALL
+SELECT m."Id", p."Id", 'VIETQR_SEPAY', 'VietQR qua SePay'
+FROM payment_methods m CROSS JOIN payment_providers p
+WHERE m."Code" = 'VIETQR' AND p."Code" = 'SEPAY' AND p."HandlerType" = 'SePay'
+ON CONFLICT ("Code") DO NOTHING;
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261129093818_AddCashAndSePayCheckout', '10.0.14');
+
+COMMIT;
+
+START TRANSACTION;
+DROP INDEX "IX_payments_TripId_ActiveCheckout";
+
+ALTER TABLE payments ADD "InvoiceNumber" character varying(36);
+
+CREATE UNIQUE INDEX "IX_payments_InvoiceNumber" ON payments ("InvoiceNumber");
+
+CREATE UNIQUE INDEX "IX_payments_SePayGatewayTransactionId" ON payments ("ProviderTransactionId") WHERE "CheckoutType" = 'SePayGateway' AND "ProviderTransactionId" IS NOT NULL;
+
+CREATE UNIQUE INDEX "IX_payments_TripId_ActiveCheckout" ON payments ("TripId") WHERE ("CheckoutType" IN ('Cash', 'SePayGateway') AND "Status" IN ('Pending', 'Processing', 'Succeeded')) OR ("CheckoutType" = 'SePay' AND "Status" = 'Succeeded');
+
+INSERT INTO payment_methods ("Code", "Name")
+VALUES ('ONLINE', 'Thanh toán trực tuyến')
+ON CONFLICT ("Code") DO NOTHING;
+
+INSERT INTO payment_options ("MethodId", "ProviderId", "Code", "Name")
+SELECT m."Id", p."Id", 'SEPAY_GATEWAY', 'SePay Payment Gateway Sandbox'
+FROM payment_methods m CROSS JOIN payment_providers p
+WHERE m."Code" = 'ONLINE' AND p."Code" = 'SEPAY' AND p."HandlerType" = 'SePay'
+ON CONFLICT ("Code") DO NOTHING;
+
+UPDATE payment_options SET "Active" = FALSE WHERE "Code" = 'VIETQR_SEPAY';
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261129100853_UseSePaySandboxGateway', '10.0.14');
+
+COMMIT;
+
+START TRANSACTION;
+INSERT INTO payment_methods ("Code", "Name")
+VALUES
+    ('BANK_TRANSFER', 'QR ngân hàng'),
+    ('CARD', 'Thẻ quốc tế'),
+    ('NAPAS_BANK_TRANSFER', 'QR NAPAS')
+ON CONFLICT ("Code") DO UPDATE SET "Active" = TRUE
+WHERE payment_methods."Name" = EXCLUDED."Name";
+
+INSERT INTO payment_options ("MethodId", "ProviderId", "Code", "Name")
+SELECT m."Id", p."Id", m."Code", m."Name"
+FROM payment_methods m CROSS JOIN payment_providers p
+WHERE m."Code" IN ('BANK_TRANSFER', 'CARD', 'NAPAS_BANK_TRANSFER')
+  AND p."Code" = 'SEPAY' AND p."HandlerType" = 'SePay'
+ON CONFLICT ("Code") DO UPDATE SET "Active" = TRUE
+WHERE payment_options."ProviderId" = EXCLUDED."ProviderId"
+  AND payment_options."MethodId" = EXCLUDED."MethodId";
+
+UPDATE payment_options o SET "Active" = FALSE
+FROM payment_providers p
+WHERE o."ProviderId" = p."Id" AND p."Code" = 'SEPAY'
+  AND o."Code" = 'SEPAY_GATEWAY';
+
+UPDATE payment_methods m SET "Active" = FALSE
+WHERE m."Code" IN ('ONLINE', 'VIETQR')
+  AND NOT EXISTS (
+    SELECT 1 FROM payment_options o WHERE o."MethodId" = m."Id" AND o."Active"
+  );
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261130053838_FlattenSePayPaymentMethods', '10.0.14');
+
+COMMIT;
+
+START TRANSACTION;
+DROP INDEX "IX_payments_SePayGatewayTransactionId";
+
+DROP INDEX "IX_payments_SePayTransactionId";
+
+DROP INDEX "IX_payments_TripId_ActiveCheckout";
+
+ALTER TABLE payments ADD "IsTripCheckout" boolean NOT NULL DEFAULT FALSE;
+
+UPDATE payments
+SET "IsTripCheckout" = TRUE
+WHERE "CheckoutType" IN ('Cash', 'SePayGateway')
+   OR ("CheckoutType" = 'SePay' AND "Status" = 'Succeeded');
+
+ALTER TABLE payments DROP COLUMN "CheckoutType";
+
+CREATE UNIQUE INDEX "IX_payments_SePayGatewayTransactionId" ON payments ("ProviderTransactionId") WHERE "InvoiceNumber" IS NOT NULL AND "ProviderTransactionId" IS NOT NULL;
+
+CREATE UNIQUE INDEX "IX_payments_SePayTransactionId" ON payments ("ProviderTransactionId") WHERE "TransferCode" IS NOT NULL AND "ProviderTransactionId" IS NOT NULL;
+
+CREATE UNIQUE INDEX "IX_payments_TripId_ActiveCheckout" ON payments ("TripId") WHERE "IsTripCheckout" AND "Status" IN ('Pending', 'Processing', 'Succeeded');
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261130063540_RemoveCheckoutType', '10.0.14');
+
+COMMIT;
+
+START TRANSACTION;
+INSERT INTO payment_methods ("Code", "Name")
+VALUES ('CASH', 'Tiền mặt'), ('BANK_TRANSFER', 'QR ngân hàng'),
+       ('CARD', 'Thẻ quốc tế'), ('NAPAS_BANK_TRANSFER', 'QR NAPAS')
+ON CONFLICT ("Code") DO NOTHING;
+
+UPDATE payment_options o SET "MethodId" = m."Id"
+FROM payment_methods m, payment_providers p
+WHERE m."Code" = o."Code" AND p."Id" = o."ProviderId" AND o."MethodId" <> m."Id"
+  AND ((o."Code" = 'CASH' AND p."HandlerType" = 'Cod')
+    OR (o."Code" IN ('BANK_TRANSFER', 'CARD', 'NAPAS_BANK_TRANSFER') AND p."HandlerType" = 'SePay'));
+
+WITH retired AS (
+    SELECT o."Id", EXISTS (SELECT 1 FROM payments e WHERE e."PaymentOptionId" = o."Id") AS referenced
+    FROM payment_options o JOIN payment_providers p ON p."Id" = o."ProviderId"
+    WHERE NOT ((o."Code" = 'CASH' AND p."HandlerType" = 'Cod')
+       OR (o."Code" IN ('BANK_TRANSFER', 'CARD', 'NAPAS_BANK_TRANSFER') AND p."HandlerType" = 'SePay'))
+), removed AS (
+    DELETE FROM payment_options o USING retired r
+    WHERE o."Id" = r."Id" AND NOT r.referenced
+)
+UPDATE payment_options o
+SET "Active" = FALSE,
+    "Code" = CASE WHEN o."Code" IN ('CASH', 'BANK_TRANSFER', 'CARD', 'NAPAS_BANK_TRANSFER')
+                  THEN 'RETIRED_' || o."Id" ELSE o."Code" END
+FROM retired r WHERE o."Id" = r."Id" AND r.referenced;
+
+INSERT INTO payment_options ("MethodId", "ProviderId", "Code", "Name")
+SELECT m."Id", p."Id", m."Code", m."Name"
+FROM payment_methods m CROSS JOIN payment_providers p
+WHERE (m."Code" = 'CASH' AND p."Code" = 'CASH' AND p."HandlerType" = 'Cod')
+   OR (m."Code" IN ('BANK_TRANSFER', 'CARD', 'NAPAS_BANK_TRANSFER')
+       AND p."Code" = 'SEPAY' AND p."HandlerType" = 'SePay')
+ON CONFLICT ("Code") DO NOTHING;
+
+DELETE FROM payment_methods m
+WHERE m."Code" NOT IN ('CASH', 'BANK_TRANSFER', 'CARD', 'NAPAS_BANK_TRANSFER')
+  AND NOT EXISTS (SELECT 1 FROM payment_options o WHERE o."MethodId" = m."Id");
+
+UPDATE payment_methods SET "Active" = FALSE
+WHERE "Code" NOT IN ('CASH', 'BANK_TRANSFER', 'CARD', 'NAPAS_BANK_TRANSFER');
+
+DELETE FROM payment_providers p
+WHERE p."HandlerType" NOT IN ('Cod', 'SePay')
+  AND NOT EXISTS (SELECT 1 FROM payment_options o WHERE o."ProviderId" = p."Id")
+  AND NOT EXISTS (SELECT 1 FROM payments e WHERE e."ProviderId" = p."Id");
+
+UPDATE payment_providers SET "Active" = FALSE
+WHERE "HandlerType" NOT IN ('Cod', 'SePay');
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261130064955_RemoveUnsupportedPaymentCatalog', '10.0.14');
+
+COMMIT;
+
+START TRANSACTION;
+ALTER TABLE payments ADD "PaymentMethod" character varying(32);
+
+ALTER TABLE payments ADD "ProviderCode" character varying(32);
+
+UPDATE payments p
+SET "PaymentMethod" = o."Code",
+    "ProviderCode" = CASE
+        WHEN configured."HandlerType" = 'SePay'
+          OR (SELECT resolved."HandlerType" FROM payment_providers resolved WHERE resolved."Id" = p."ProviderId") = 'SePay'
+        THEN 'SEPAY'
+        ELSE COALESCE((SELECT resolved."Code" FROM payment_providers resolved WHERE resolved."Id" = p."ProviderId"),
+                      configured."Code")
+    END
+FROM payment_options o
+JOIN payment_providers configured ON configured."Id" = o."ProviderId"
+WHERE o."Id" = p."PaymentOptionId";
+
+ALTER TABLE payments ALTER COLUMN "PaymentMethod" SET NOT NULL;
+
+ALTER TABLE payments DROP CONSTRAINT "FK_payments_payment_options_PaymentOptionId";
+
+ALTER TABLE payments DROP CONSTRAINT "FK_payments_payment_providers_ProviderId";
+
+DROP TABLE payment_options;
+
+DROP TABLE payment_methods;
+
+DROP TABLE payment_providers;
+
+DROP INDEX "IX_payments_PaymentOptionId";
+
+DROP INDEX "IX_payments_ProviderId";
+
+ALTER TABLE payments DROP COLUMN "PaymentOptionId";
+
+ALTER TABLE payments DROP COLUMN "ProviderId";
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261130070815_DropPaymentCatalog', '10.0.14');
+
+COMMIT;

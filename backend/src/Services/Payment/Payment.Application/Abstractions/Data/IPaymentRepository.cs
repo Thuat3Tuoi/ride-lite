@@ -16,6 +16,10 @@ public interface IPaymentRepository
         string idempotencyKey,
         CancellationToken cancellationToken = default);
 
+    Task<PaymentEntity?> GetByInvoiceNumberAsync(
+        string invoiceNumber,
+        CancellationToken cancellationToken = default);
+
     Task<bool> ExistsByIdempotencyKeyAsync(
         string idempotencyKey,
         CancellationToken cancellationToken = default);

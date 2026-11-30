@@ -165,6 +165,8 @@ public class TripHandlerTests
         trip.AcceptDriver(101L);
         trip.DriverArrive();
         trip.StartTrip();
+        trip.DropOff();
+        trip.MarkPaymentSuccessful(123L);
         await _tripRepo.AddAsync(trip);
 
         var handler = new CompleteTripHandler(_tripRepo);
@@ -196,6 +198,8 @@ public class TripHandlerTests
         trip.AcceptDriver(101L);
         trip.DriverArrive();
         trip.StartTrip();
+        trip.DropOff();
+        trip.MarkPaymentSuccessful(123L);
         trip.CompleteTrip();
         await _tripRepo.AddAsync(trip);
 

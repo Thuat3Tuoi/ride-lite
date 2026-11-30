@@ -13,19 +13,66 @@ namespace Payment.Integration.Tests.Controllers;
 
 public sealed class RefundsControllerTests
 {
-    private static async Task<long> CreateTestPaymentAsync(HttpClient client)
+    private static async Task<long> CreateTestPaymentAsync(HttpClient client, bool confirm = true)
     {
         var paymentRequest = new CreatePaymentRequest
         {
             TripId = 200,
-            PaymentOptionId = 1,
+            PaymentMethod = "CASH",
             Amount = 100000m,
             IdempotencyKey = Guid.NewGuid().ToString()
         };
 
-        var response = await client.PostAsJsonAsync("/api/payment/payments", paymentRequest);
+        using var response = await client.PostAsJsonAsync("/payments", paymentRequest);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<CreatePaymentResponse>();
-        return result!.Id;
+        var paymentId = result!.Id;
+        if (confirm)
+        {
+            using var confirmation = await client.PostAsync($"/payments/{paymentId}/confirm-cash", null);
+            Assert.Equal(HttpStatusCode.OK, confirmation.StatusCode);
+        }
+        return paymentId;
+    }
+
+    [Fact]
+    public async Task CreateRefund_RequiresSuccessfulPaymentAndReservesRemainingBalance()
+    {
+        using var factory = new PaymentApiFactory();
+        using var client = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
+        var paymentId = await CreateTestPaymentAsync(client, confirm: false);
+
+        using var missingPayment = await client.PostAsJsonAsync("/refunds",
+            new { paymentId = paymentId + 1, amount = 60000m, idempotencyKey = "refund-missing" });
+        Assert.Equal(HttpStatusCode.NotFound, missingPayment.StatusCode);
+        using var unpaid = await client.PostAsJsonAsync("/refunds",
+            new { paymentId, amount = 60000m, idempotencyKey = "refund-first" });
+        Assert.Equal(HttpStatusCode.Conflict, unpaid.StatusCode);
+
+        using var confirmation = await client.PostAsync($"/payments/{paymentId}/confirm-cash", null);
+        Assert.Equal(HttpStatusCode.OK, confirmation.StatusCode);
+        using var first = await client.PostAsJsonAsync("/refunds",
+            new { paymentId, amount = 60000m, idempotencyKey = "refund-first" });
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        var refund = await first.Content.ReadFromJsonAsync<CreateRefundResponse>();
+        var refundPath = $"/refunds/{refund!.Id}";
+
+        using var invalidTransition = await client.PostAsJsonAsync(refundPath + "/complete",
+            new { providerRefundId = "operator-receipt" });
+        Assert.Equal(HttpStatusCode.Conflict, invalidTransition.StatusCode);
+        using var overLimit = await client.PostAsJsonAsync("/refunds",
+            new { paymentId, amount = 40000.01m, idempotencyKey = "refund-balance" });
+        Assert.Equal(HttpStatusCode.Conflict, overLimit.StatusCode);
+
+        using var processing = await client.PostAsync(refundPath + "/process", null);
+        Assert.Equal(HttpStatusCode.OK, processing.StatusCode);
+        using var completed = await client.PostAsJsonAsync(refundPath + "/complete",
+            new { providerRefundId = "operator-receipt" });
+        Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
+        using var exactBalance = await client.PostAsJsonAsync("/refunds",
+            new { paymentId, amount = 40000m, idempotencyKey = "refund-balance" });
+        Assert.Equal(HttpStatusCode.Created, exactBalance.StatusCode);
     }
 
     [Fact]
@@ -47,7 +94,7 @@ public sealed class RefundsControllerTests
         };
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/payment/refunds", request);
+        var response = await client.PostAsJsonAsync("/refunds", request);
 
         // Assert HTTP response
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -87,11 +134,11 @@ public sealed class RefundsControllerTests
         };
 
         // Tạo lần đầu
-        var firstResponse = await client.PostAsJsonAsync("/api/payment/refunds", request);
+        var firstResponse = await client.PostAsJsonAsync("/refunds", request);
         Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
 
         // Tạo lại bằng cùng idempotency key
-        var secondResponse = await client.PostAsJsonAsync("/api/payment/refunds", request);
+        var secondResponse = await client.PostAsJsonAsync("/refunds", request);
         Assert.Equal(HttpStatusCode.Conflict, secondResponse.StatusCode);
 
         // Database chỉ có 1 record refund
@@ -118,12 +165,12 @@ public sealed class RefundsControllerTests
             Reason = "Partial refund"
         };
 
-        var createResponse = await client.PostAsJsonAsync("/api/payment/refunds", request);
+        var createResponse = await client.PostAsJsonAsync("/refunds", request);
         var created = await createResponse.Content.ReadFromJsonAsync<CreateRefundResponse>();
         Assert.NotNull(created);
 
         // Act
-        var getResponse = await client.GetAsync($"/api/payment/refunds/{created.Id}");
+        var getResponse = await client.GetAsync($"/refunds/{created.Id}");
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
@@ -143,7 +190,7 @@ public sealed class RefundsControllerTests
         await factory.InitializeDatabaseAsync();
 
         // Act
-        var response = await client.GetAsync("/api/payment/refunds/9999");
+        var response = await client.GetAsync("/refunds/9999");
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);

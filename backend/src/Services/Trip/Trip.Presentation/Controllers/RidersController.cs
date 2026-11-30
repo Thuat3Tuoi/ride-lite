@@ -40,7 +40,7 @@ public sealed class RidersController : ControllerBase
             result.UpdatedAt
         );
 
-        return CreatedAtAction(nameof(GetById), new { id = result.Id }, response);
+        return Created(Url.Action(nameof(GetById), new { id = result.Id }), response);
     }
 
     [HttpGet("{id:long}")]

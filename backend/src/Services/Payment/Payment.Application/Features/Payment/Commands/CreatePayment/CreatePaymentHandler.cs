@@ -1,37 +1,47 @@
 using BuildingBlocks.SharedKernel.Exceptions;
 using Payment.Application.Abstractions.Data;
 using Payment.Application.Abstractions.Messaging;
+using Payment.Application.Features.Checkout;
+using Payment.Domain.Enumerators;
 using Payment.Domain.Errors;
 using PaymentEntity = Payment.Domain.Entities.Payment;
 
 namespace Payment.Application.Features.Payment.Commands.CreatePayment;
 
-public sealed class CreatePaymentHandler : ICommandHandler<CreatePaymentCommand, CreatePaymentResult>
+public sealed class CreatePaymentHandler(
+    IPaymentRepository paymentRepository,
+    IPaymentTripClient tripClient,
+    CheckoutOptions checkoutOptions
+) : ICommandHandler<CreatePaymentCommand, CreatePaymentResult>
 {
-    private readonly IPaymentRepository _paymentRepository;
-
-    public CreatePaymentHandler(IPaymentRepository paymentRepository)
-    {
-        _paymentRepository = paymentRepository;
-    }
-
     public async Task<CreatePaymentResult> HandleAsync(
         CreatePaymentCommand command,
         CancellationToken cancellationToken = default)
     {
-        // 1. Tạo Domain Entity và kiểm tra dữ liệu
+        var paymentMethod = command.PaymentMethod?.Trim().ToUpperInvariant();
+        if (!PaymentMethodCodes.IsSupported(paymentMethod))
+        {
+            throw new AppException(PaymentErrors.PaymentMethodUnsupported);
+        }
+
+        var usesSePay = PaymentMethodCodes.IsOnline(paymentMethod);
+        if (usesSePay && !checkoutOptions.SePayEnabled)
+        {
+            throw new AppException(PaymentErrors.CheckoutUnavailable);
+        }
+
         var payment = PaymentEntity.Create(
             command.TripId,
-            command.PaymentOptionId,
+            paymentMethod!,
             command.Amount,
             command.IdempotencyKey,
-            command.ProviderId
+            usesSePay ? PaymentMethodCodes.SePayProvider : PaymentMethodCodes.Cash
         );
 
         // 2. Kiểm tra trùng idempotency key (nếu có)
         if (!string.IsNullOrWhiteSpace(payment.IdempotencyKey))
         {
-            var exists = await _paymentRepository.ExistsByIdempotencyKeyAsync(
+            var exists = await paymentRepository.ExistsByIdempotencyKeyAsync(
                 payment.IdempotencyKey,
                 cancellationToken
             );
@@ -42,25 +52,27 @@ public sealed class CreatePaymentHandler : ICommandHandler<CreatePaymentCommand,
             }
         }
 
-        // 3. Lưu Payment
-        await _paymentRepository.AddAsync(
-            payment,
-            cancellationToken
-        );
+        var fare = await tripClient.GetPayableFareAsync(command.TripId, cancellationToken);
+        var cannotEncodeVnd = usesSePay && fare != decimal.Truncate(fare);
+        if (fare != command.Amount || cannotEncodeVnd)
+        {
+            throw new AppException(PaymentErrors.InvalidAmount);
+        }
 
-        await _paymentRepository.SaveChangesAsync(
-            cancellationToken
-        );
+        payment.ConfigureTripCheckout(usesSePay ? $"RID-{Guid.NewGuid():N}" : null);
 
-        // 4. Trả kết quả
+        await paymentRepository.AddAsync(payment, cancellationToken);
+        await paymentRepository.SaveChangesAsync(cancellationToken);
+
         return new CreatePaymentResult(
             payment.Id,
             payment.TripId,
-            payment.PaymentOptionId,
+            payment.PaymentMethod,
             payment.Amount,
             payment.Status.ToString(),
             payment.IdempotencyKey,
-            payment.CreatedAt
+            payment.CreatedAt,
+            payment.InvoiceNumber is not null
         );
     }
 }

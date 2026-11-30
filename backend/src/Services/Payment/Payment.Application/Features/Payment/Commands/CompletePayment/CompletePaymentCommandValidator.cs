@@ -18,9 +18,6 @@ public sealed class CompletePaymentCommandValidator : AbstractValidator<Complete
             .MaximumLength(128)
             .WithState(_ => PaymentErrors.InvalidParameters);
 
-        RuleFor(x => x.ResolvedProviderId)
-            .Must(p => !p.HasValue || p.Value > 0)
-            .WithState(_ => PaymentErrors.InvalidProviderId);
     }
 }
 

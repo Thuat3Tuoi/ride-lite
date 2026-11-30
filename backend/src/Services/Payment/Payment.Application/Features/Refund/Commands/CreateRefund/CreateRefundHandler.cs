@@ -1,7 +1,6 @@
 using BuildingBlocks.SharedKernel.Exceptions;
 using Payment.Application.Abstractions.Data;
 using Payment.Application.Abstractions.Messaging;
-using Payment.Domain.Entities;
 using Payment.Domain.Errors;
 
 namespace Payment.Application.Features.Refund.Commands.CreateRefund;
@@ -38,15 +37,7 @@ public sealed class CreateRefundHandler : ICommandHandler<CreateRefundCommand, C
             throw new AppException(PaymentErrors.DuplicateRefundIdempotencyKey);
         }
 
-        // 3. Lưu Refund
-        await _refundRepository.AddAsync(
-            refund,
-            cancellationToken
-        );
-
-        await _refundRepository.SaveChangesAsync(
-            cancellationToken
-        );
+        await _refundRepository.CreateAsync(refund, cancellationToken);
 
         // 4. Trả kết quả
         return new CreateRefundResult(

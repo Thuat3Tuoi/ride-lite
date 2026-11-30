@@ -15,7 +15,7 @@ public sealed class ValidationDecoratorTests
     {
         // Arrange
         var repository = new FakePaymentRepository();
-        var handler = new CreatePaymentHandler(repository);
+        var handler = FakeCheckoutDependencies.CreateHandler(repository);
         var validator = new CreatePaymentCommandValidator();
         var decoratedHandler = new ValidationCommandHandlerDecorator<CreatePaymentCommand, CreatePaymentResult>(
             handler,
@@ -24,7 +24,7 @@ public sealed class ValidationDecoratorTests
 
         var invalidCommand = new CreatePaymentCommand(
             TripId: 0,
-            PaymentOptionId: 1,
+            PaymentMethod: "CASH",
             Amount: 50000m
         );
 

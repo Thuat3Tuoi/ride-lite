@@ -1,12 +1,15 @@
+using System.Text.Json.Serialization;
+
 namespace Payment.Presentation.Contracts.Responses;
 
 public sealed record CreatePaymentResponse(
     long Id,
     long TripId,
-    long PaymentOptionId,
+    string PaymentMethod,
     decimal Amount,
     string Status,
     string? IdempotencyKey,
-    DateTimeOffset CreatedAt
+    DateTimeOffset CreatedAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CheckoutUrl = null
 );
 

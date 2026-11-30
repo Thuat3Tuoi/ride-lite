@@ -11,10 +11,9 @@ using Payment.Presentation.Contracts.Responses;
 namespace Payment.Presentation.Controllers;
 
 [ApiController]
-[Route("ledger-entries")]
 public sealed class LedgerEntriesController : ControllerBase
 {
-    [HttpPost("payment")]
+    [HttpPost("payment-ledger-entries")]
     [ProducesResponseType(typeof(CreatePaymentLedgerEntryResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -46,7 +45,7 @@ public sealed class LedgerEntriesController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, response);
     }
 
-    [HttpPost("refund")]
+    [HttpPost("refund-ledger-entries")]
     [ProducesResponseType(typeof(CreateRefundLedgerEntryResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -80,10 +79,10 @@ public sealed class LedgerEntriesController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, response);
     }
 
-    [HttpGet("payment/{paymentId:long}")]
+    [HttpGet("payment-ledger-entries")]
     [ProducesResponseType(typeof(IReadOnlyList<LedgerEntryResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<LedgerEntryResponse>>> GetByPaymentId(
-        [FromRoute] long paymentId,
+        [FromQuery] long paymentId,
         [FromServices] IQueryHandler<GetLedgerEntriesByPaymentIdQuery, GetLedgerEntriesByPaymentIdResult> handler,
         CancellationToken cancellationToken)
     {
@@ -106,10 +105,10 @@ public sealed class LedgerEntriesController : ControllerBase
         return Ok(response);
     }
 
-    [HttpGet("refund/{refundId:long}")]
+    [HttpGet("refund-ledger-entries")]
     [ProducesResponseType(typeof(IReadOnlyList<LedgerEntryResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<LedgerEntryResponse>>> GetByRefundId(
-        [FromRoute] long refundId,
+        [FromQuery] long refundId,
         [FromServices] IQueryHandler<GetLedgerEntriesByRefundIdQuery, GetLedgerEntriesByRefundIdResult> handler,
         CancellationToken cancellationToken)
     {

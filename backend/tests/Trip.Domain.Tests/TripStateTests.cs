@@ -135,7 +135,9 @@ public class TripStateTests
         Assert.IsType<InProgressTripState>(trip.State);
         Assert.Equal(TripStatus.IN_PROGRESS, trip.Status);
 
-        // 4. InProgress -> Completed
+        // 4. InProgress -> PaymentPending -> Paid -> Completed
+        trip.DropOff();
+        trip.MarkPaymentSuccessful(123L);
         trip.CompleteTrip();
         Assert.IsType<CompletedTripState>(trip.State);
         Assert.Equal(TripStatus.COMPLETED, trip.Status);
@@ -199,6 +201,8 @@ public class TripStateTests
         trip.AcceptDriver(10L);
         trip.DriverArrive();
         trip.StartTrip();
+        trip.DropOff();
+        trip.MarkPaymentSuccessful(123L);
         trip.CompleteTrip();
 
         var ex = Assert.Throws<InvalidOperationException>(() => trip.Cancel(CancelledBy.RIDER));

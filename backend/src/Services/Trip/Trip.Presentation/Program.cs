@@ -1,17 +1,11 @@
 using System.Text.Json.Serialization;
 using Trip.Infrastructure;
-using Trip.Presentation.Conventions;
 using Trip.Presentation.ExceptionHandlers;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var routePrefix = builder.Configuration["RoutePrefix"] ?? "api/trip";
-
 // Presentation
-builder.Services.AddControllers(options =>
-    {
-        options.Conventions.Add(new GlobalRoutePrefixConvention(routePrefix));
-    })
+builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
@@ -28,16 +22,18 @@ builder.Services.AddOpenApi();
 var app = builder.Build();
 
 app.UseExceptionHandler();
-
-app.MapGet("/health", () => Results.Ok(new 
+app.Use(async (context, next) =>
 {
-    status = "trip-service active"
-}));
+    if (context.Request.Headers["X-RideLite-PathBase"] == "/api")
+    {
+        context.Request.PathBase = "/api";
+    }
 
-app.MapGet("/api/trip/health", () => Results.Ok(new 
-{
-    status = "trip-service active"
-}));
+    await next(context);
+});
+
+app.MapGet("/health", Health);
+app.MapGet("/health/trips", Health);
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -50,5 +46,7 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+static IResult Health() => Results.Ok(new { status = "trip-service active" });
 
 public partial class Program { }

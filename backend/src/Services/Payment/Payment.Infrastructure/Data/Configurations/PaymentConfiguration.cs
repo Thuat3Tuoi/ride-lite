@@ -17,11 +17,12 @@ public sealed class PaymentConfiguration : IEntityTypeConfiguration<PaymentEntit
         builder.Property(p => p.TripId)
             .IsRequired();
 
-        builder.Property(p => p.PaymentOptionId)
+        builder.Property(p => p.PaymentMethod)
+            .HasMaxLength(32)
             .IsRequired();
 
-        builder.Property(p => p.ProviderId)
-            .IsRequired(false);
+        builder.Property(p => p.ProviderCode)
+            .HasMaxLength(32);
 
         builder.Property(p => p.ProviderTransactionId)
             .HasMaxLength(128)
@@ -30,6 +31,13 @@ public sealed class PaymentConfiguration : IEntityTypeConfiguration<PaymentEntit
         builder.Property(p => p.GatewayToken)
             .HasMaxLength(255)
             .IsRequired(false);
+
+        builder.Property(p => p.IsTripCheckout).HasDefaultValue(false);
+        builder.Property(p => p.TransferCode).HasMaxLength(27);
+        builder.Property(p => p.TransferBank).HasMaxLength(64);
+        builder.Property(p => p.TransferGateway).HasMaxLength(64);
+        builder.Property(p => p.TransferAccountNumber).HasMaxLength(64);
+        builder.Property(p => p.InvoiceNumber).HasMaxLength(36);
 
         builder.Property(p => p.Amount)
             .HasPrecision(18, 2)
@@ -42,6 +50,7 @@ public sealed class PaymentConfiguration : IEntityTypeConfiguration<PaymentEntit
         builder.Property(p => p.Status)
             .HasConversion<string>()
             .HasMaxLength(32)
+            .IsConcurrencyToken()
             .IsRequired();
 
         builder.Property(p => p.PaidAt)
@@ -55,19 +64,27 @@ public sealed class PaymentConfiguration : IEntityTypeConfiguration<PaymentEntit
 
         builder.HasIndex(p => p.TripId);
 
+        builder.HasIndex(p => p.TripId, "IX_payments_TripId_ActiveCheckout")
+            .IsUnique()
+            .HasFilter("\"IsTripCheckout\" AND \"Status\" IN ('Pending', 'Processing', 'Succeeded')");
+
+        builder.HasIndex(p => p.TransferCode)
+            .IsUnique()
+            .HasFilter("\"TransferCode\" IS NOT NULL");
+
+        builder.HasIndex(p => p.InvoiceNumber).IsUnique();
+
+        builder.HasIndex(p => p.ProviderTransactionId, "IX_payments_SePayTransactionId")
+            .IsUnique()
+            .HasFilter("\"TransferCode\" IS NOT NULL AND \"ProviderTransactionId\" IS NOT NULL");
+
+        builder.HasIndex(p => p.ProviderTransactionId, "IX_payments_SePayGatewayTransactionId")
+            .IsUnique()
+            .HasFilter("\"InvoiceNumber\" IS NOT NULL AND \"ProviderTransactionId\" IS NOT NULL");
+
         builder.HasIndex(p => p.IdempotencyKey)
             .IsUnique()
             .HasFilter("\"IdempotencyKey\" IS NOT NULL");
-
-        builder.HasOne(p => p.Option)
-            .WithMany()
-            .HasForeignKey(p => p.PaymentOptionId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        builder.HasOne(p => p.Provider)
-            .WithMany()
-            .HasForeignKey(p => p.ProviderId)
-            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(p => p.Refunds)
             .WithOne(r => r.Payment)
