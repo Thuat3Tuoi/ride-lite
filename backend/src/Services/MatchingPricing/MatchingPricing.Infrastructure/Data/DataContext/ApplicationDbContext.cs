@@ -1,5 +1,7 @@
 using MatchingPricing.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using NetTopologySuite.Geometries;
+using NetTopologySuite.IO;
 
 namespace MatchingPricing.Infrastructure.Data.DataContext;
 
@@ -19,14 +21,24 @@ public sealed class ApplicationDbContext : DbContext
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
 
-        // When running with SQLite (e.g. In-Memory testing), override Postgres-specific spatial types
-        if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
+        var location = modelBuilder.Entity<Driver>().Property(driver => driver.Location);
+        if (Database.IsNpgsql())
         {
-            modelBuilder.Entity<Driver>(b =>
-            {
-                b.Property(d => d.Location)
-                    .HasColumnType("TEXT");
-            });
+            location.HasConversion(
+                text => ReadLocation(text!),
+                point => FormattableString.Invariant($"SRID={point.SRID};POINT({point.X} {point.Y})"));
         }
+        else
+        {
+            location.HasColumnType("TEXT");
+        }
+    }
+
+    private static Point ReadLocation(string location)
+    {
+        const string prefix = "SRID=4326;";
+        var point = (Point)new WKTReader().Read(location[prefix.Length..]);
+        point.SRID = 4326;
+        return point;
     }
 }

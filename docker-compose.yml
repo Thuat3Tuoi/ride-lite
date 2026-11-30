@@ -56,6 +56,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_matching_pricing;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-01052005}"
+      DriverMatching__TripServiceUrl: "http://trip-service:5001"
     ports:
       - "${MATCHING_PORT:-5002}:5002"
     depends_on:

@@ -33,7 +33,7 @@ Tuy nhiên, khi đối chiếu sát sao từng trang và từng mục trong tài
 | **5** | **Công thức tính giá chuẩn** | $p = ((c_d \cdot d + c_t \cdot t) \cdot s + c_m) \cdot \eta \cdot (1 + T)$ | Đã cài đặt chuẩn xác 100% trong `PriceFormula.cs` và 3 Strategy | <span style="color:green">**ĐẠT XUẤT SẮC**</span> | Đã hoàn thành |
 | **6** | **Factory Pattern** | Khởi tạo đối tượng/State tập trung | `TripStateFactory` (Trip States) + `PricingStrategyFactory` (Pricing) + Static Entity Factories | <span style="color:green">**ĐẠT XUẤT SẮC**</span> | Đã hoàn thành |
 | **7** | **Giao tiếp liên dịch vụ (Inter-service)** | Trip gọi MatchingPricing và kích hoạt thu tiền sau khi trả khách | Payment gọi Trip để lấy cước và xác nhận đã thu tiền. Client khởi tạo thanh toán sau trả khách. Trip dùng bộ tính giá nội bộ. | <span style="color:orange">**ĐẠT MỘT PHẦN**</span> | 🔴 **Rất cao (Cốt lõi)** |
-| **8** | **Cơ chế đề xuất tài xế ($k$ lần thử)** | Nếu tài xế từ chối và $\le k$ lần $\rightarrow$ tìm tài xế khác; nếu $> k$ lần $\rightarrow$ không thành công | Chỉ cập nhật Assignment thành Rejected, chưa có vòng lặp thử lại và đếm $k$ lần | <span style="color:red">**CHƯA ĐẠT**</span> | 🟡 **Trung bình** |
+| **8** | **Cơ chế đề xuất tài xế ($k$ lần thử)** | Nếu tài xế từ chối và $\le k$ lần $\rightarrow$ tìm tài xế khác; nếu $> k$ lần $\rightarrow$ không thành công | Sau đề xuất đầu tiên, MatchingPricing đếm lượt từ chối và tự đề xuất tài xế khả dụng gần nhất chưa được mời. Khi vượt $k$ hoặc hết ứng viên, Trip chuyển sang `NO_DRIVER_FOUND`. | <span style="color:green">**ĐẠT**</span> | Đã hoàn thành |
 | **9** | **Bước duyệt báo giá (Quote confirmation)** | Rider xem giá ước tính; Rider đồng ý $\rightarrow$ tìm tài xế, Rider từ chối $\rightarrow$ hủy | Trạng thái khởi tạo `REQUESTED`, API xem trước giá (`POST /trips/quote`), Rider đồng ý (`POST /trips/{id}/confirm-quote` $\rightarrow$ `SEARCHING_DRIVER`), Rider từ chối (`POST /trips/{id}/reject-quote` $\rightarrow$ `CANCELLED`) | <span style="color:green">**ĐẠT XUẤT SẮC**</span> | Đã hoàn thành |
 | **10** | **API Gateway (YARP)** | Định tuyến, xác thực JWT, rate-limit, aggregation | Đã định tuyến Reverse Proxy YARP; **chưa có** xác thực JWT, rate-limit và aggregation | <span style="color:orange">**ĐẠT MỘT PHẦN**</span> | 🟡 **Trung bình** |
 | **11** | **Cơ sở dữ liệu & Polyglot** | Đề xuất: SQL Server (Trip), MongoDB (Matching), PostgreSQL (Payment) | Dùng 3 CSDL PostgreSQL riêng biệt (`ridelite_trip`, `ridelite_matching_pricing`, `ridelite_payment`) | <span style="color:green">**ĐẠT (Ngoại lệ)**</span> | Hợp lệ theo ghi chú trang 5 |
@@ -52,7 +52,7 @@ Tuy nhiên, khi đối chiếu sát sao từng trang và từng mục trong tài
 ### 3.1. Thiếu sót cốt lõi 1: Giao tiếp liên dịch vụ (Inter-service Communication)
 * Client gọi `dropoff` để chuyển chuyến sang `PAYMENT_PENDING`, sau đó chọn phương thức và gọi `POST /api/payments`.
 * Payment đọc trạng thái và cước từ Trip Service. Khi đã xác nhận thu tiền mặt hoặc nhận IPN SePay hợp lệ, Payment gọi `mark-paid` trên Trip Service. Client gọi `complete` sau khi chuyến ở trạng thái `PAID` và có ID thanh toán hợp lệ. [PaymentTripClient.cs](../backend/src/Services/Payment/Payment.Infrastructure/Services/Trip/PaymentTripClient.cs)
-* Trip vẫn tính cước bằng bộ tính giá Haversine nội bộ. Gán tài xế và tính giá ở MatchingPricing vẫn được gọi riêng.
+* Trip vẫn tính cước bằng bộ tính giá Haversine nội bộ. Client tạo đề xuất tài xế đầu tiên qua MatchingPricing. Từ đó, MatchingPricing tự điều phối việc thử lại và cập nhật trạng thái chuyến qua Trip.
 
 ### 3.2. Vòng đời chuyến đi và các trạng thái Thanh toán [ĐÃ HOÀN THÀNH ✅]
 * **Yêu cầu theo đề tài**:
@@ -82,12 +82,11 @@ Tuy nhiên, khi đối chiếu sát sao từng trang và từng mục trong tài
   - Sinh migration EF Core `AddTripQuoteConfirmationLifecycle` và cập nhật cơ sở dữ liệu.
   - Có test cho tạo chuyến, xác nhận báo giá và từ chối báo giá.
 
-### 3.4. Thiếu sót 3: Logic thử lại gán tài xế tối đa $k$ lần
-* **Vấn đề**:
-  Tài liệu PDF nêu rõ kịch bản: Khi đề xuất cho tài xế, nếu tài xế từ chối và chưa quá $k$ lần thử $\rightarrow$ quay lại tìm tài xế khác; nếu vượt quá $k$ lần $\rightarrow$ chuyến đi chuyển sang trạng thái không thành công (`NO_DRIVER_FOUND`).
-* **Đối chiếu mã nguồn**:
-  - [RejectAssignmentHandler.cs](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/backend/src/Services/MatchingPricing/MatchingPricing.Application/Features/Assignment/Commands/RejectAssignment/RejectAssignmentHandler.cs) chỉ đơn thuần đánh dấu `Assignment.Status = REJECTED`.
-  - Chưa có bộ đếm số lần từ chối của Trip và logic tự động kích hoạt tìm kiếm tài xế kế tiếp hoặc đóng chuyến đi khi chạm ngưỡng $k$.
+### 3.4. Logic thử lại gán tài xế tối đa $k$ lần
+
+- Sau khi xác nhận báo giá, client tạo đề xuất đầu tiên bằng `POST /api/assignments`. Mỗi lần tài xế gọi `POST /api/assignments/{id}/reject`, MatchingPricing lưu trạng thái `REJECTED` và đếm số đề xuất đã bị từ chối của chuyến. Client xem đề xuất kế tiếp qua `GET /api/assignments?tripId={id}`.
+- Nếu số lượt từ chối còn $\le k$, MatchingPricing chọn tài xế khả dụng gần điểm đón nhất trong bán kính 10 km, bỏ qua các tài xế đã nhận đề xuất. Nếu số lượt từ chối $> k$ hoặc hết ứng viên, MatchingPricing yêu cầu Trip chuyển chuyến sang `NO_DRIVER_FOUND`. [RejectAssignmentHandler.cs](../backend/src/Services/MatchingPricing/MatchingPricing.Application/Features/Assignment/Commands/RejectAssignment/RejectAssignmentHandler.cs)
+- `DriverMatching:MaxRetries` mặc định là 3. Giá trị này tương ứng với tối đa bốn đề xuất khi tất cả tài xế từ chối. Tài xế gọi `POST /api/assignments/{id}/accept` để nhận chuyến và MatchingPricing cập nhật Trip sang `DRIVER_ACCEPTED`. Có thể đặt `DriverMatching__MaxRetries` qua biến môi trường của MatchingPricing.
 
 ### 3.5. Thiếu sót 4: Tính năng Bảo mật & Rate Limiting tại API Gateway
 * **Vấn đề**:
@@ -118,7 +117,7 @@ flowchart TD
         A1["1. Nối HTTP Client: Trip gọi MatchingPricing (Tính giá chuẩn)"]
         A2["2. Tích hợp giao diện chọn phương thức và xem kết quả thanh toán"]
         A3["3. Bổ sung trạng thái PaymentPending & Paid [HOÀN THÀNH ✅]"]
-        A4["4. Cài đặt bộ đếm k lần từ chối của tài xế"]
+        A4["4. Cài đặt bộ đếm k lần từ chối của tài xế [HOÀN THÀNH ✅]"]
         A1 --> A2 --> A3 --> A4
     end
 
@@ -151,4 +150,4 @@ flowchart TD
 
 ## 5. KẾT LUẬN
 
-Payment và Trip đã phối hợp qua HTTP để thu cước và cập nhật trạng thái chuyến. Các phần còn thiếu gồm kết nối với MatchingPricing trong luồng đặt xe, giao diện người dùng, xác thực Gateway và tự động hóa hoàn tiền, ghi sổ.
+Payment và Trip phối hợp qua HTTP để thu cước và cập nhật trạng thái chuyến. MatchingPricing và Trip phối hợp để thử lại khi tài xế từ chối hoặc ghi nhận kết quả ghép chuyến. Các phần còn thiếu gồm tính cước qua MatchingPricing, giao diện người dùng, xác thực Gateway và tự động hóa hoàn tiền, ghi sổ.

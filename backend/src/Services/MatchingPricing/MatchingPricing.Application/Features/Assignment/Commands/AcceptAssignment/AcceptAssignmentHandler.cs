@@ -10,18 +10,36 @@ public sealed class AcceptAssignmentHandler : ICommandHandler<AcceptAssignmentCo
 {
     private readonly IDriverAssignmentRepository _assignmentRepository;
     private readonly IDriverRepository _driverRepository;
+    private readonly IDispatchTripClient _tripClient;
 
     public AcceptAssignmentHandler(
         IDriverAssignmentRepository assignmentRepository,
-        IDriverRepository driverRepository)
+        IDriverRepository driverRepository,
+        IDispatchTripClient tripClient)
     {
         _assignmentRepository = assignmentRepository;
         _driverRepository = driverRepository;
+        _tripClient = tripClient;
     }
 
     public async Task<AcceptAssignmentResult> HandleAsync(
         AcceptAssignmentCommand command,
         CancellationToken cancellationToken = default)
+    {
+        var tripId = await _assignmentRepository.GetTripIdAsync(command.AssignmentId, cancellationToken)
+            ?? throw new AppException(MatchingPricingErrors.AssignmentNotFound);
+
+        var result = await _assignmentRepository.InTripTransactionAsync(
+            tripId,
+            () => AcceptAsync(command, cancellationToken),
+            cancellationToken);
+
+        return result ?? throw new AppException(MatchingPricingErrors.AssignmentExpired);
+    }
+
+    private async Task<AcceptAssignmentResult?> AcceptAsync(
+        AcceptAssignmentCommand command,
+        CancellationToken cancellationToken)
     {
         var assignment = await _assignmentRepository.GetByIdAsync(command.AssignmentId, cancellationToken);
         if (assignment is null)
@@ -34,25 +52,38 @@ public sealed class AcceptAssignmentHandler : ICommandHandler<AcceptAssignmentCo
             throw new AppException(MatchingPricingErrors.DriverMismatch);
         }
 
-        // Concurrency control: prevent multiple accepted assignments for the same trip
         var alreadyAccepted = await _assignmentRepository.GetAcceptedAssignmentForTripAsync(assignment.TripId, cancellationToken);
         if (alreadyAccepted is not null && alreadyAccepted.Id != assignment.Id)
         {
             throw new AppException(MatchingPricingErrors.TripAlreadyAssigned);
         }
 
-        try
-        {
-            assignment.Accept();
-        }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("expired", StringComparison.OrdinalIgnoreCase))
-        {
-            await _assignmentRepository.SaveChangesAsync(cancellationToken);
-            throw new AppException(MatchingPricingErrors.AssignmentExpired);
-        }
-        catch (InvalidOperationException)
+        if (assignment.Status != AssignmentStatus.OFFERED)
         {
             throw new AppException(MatchingPricingErrors.InvalidAssignmentStatusTransition);
+        }
+
+        var trip = await _tripClient.GetTripAsync(assignment.TripId, cancellationToken);
+        // The Trip update may have succeeded before a previous Matching transaction rolled back.
+        var alreadyAcceptedByTrip = trip is { Status: "DRIVER_ACCEPTED" } && trip.DriverId == assignment.DriverId;
+        if (trip is not null && !trip.IsSearching && !alreadyAcceptedByTrip)
+        {
+            throw new AppException(MatchingPricingErrors.TripNotSearching);
+        }
+
+        try
+        {
+            assignment.Accept(alreadyAcceptedByTrip);
+        }
+        catch (InvalidOperationException) when (assignment.Status == AssignmentStatus.EXPIRED)
+        {
+            await _assignmentRepository.SaveChangesAsync(cancellationToken);
+            return null;
+        }
+
+        if (trip is { IsSearching: true })
+        {
+            await _tripClient.AcceptDriverAsync(assignment.TripId, assignment.DriverId, cancellationToken);
         }
 
         // Update winning driver to Busy

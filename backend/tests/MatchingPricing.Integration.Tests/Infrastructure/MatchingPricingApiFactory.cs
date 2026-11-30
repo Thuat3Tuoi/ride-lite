@@ -1,3 +1,5 @@
+using System.Net;
+using MatchingPricing.Application.Features.Assignment;
 using MatchingPricing.Infrastructure.Data.DataContext;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -13,9 +15,13 @@ namespace MatchingPricing.Integration.Tests.Infrastructure;
 public sealed class MatchingPricingApiFactory : WebApplicationFactory<Program>
 {
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly HttpMessageHandler _tripService;
+    private readonly int? _maxRetries;
 
-    public MatchingPricingApiFactory()
+    public MatchingPricingApiFactory(HttpMessageHandler? tripService = null, int? maxRetries = null)
     {
+        _tripService = tripService ?? new MissingTripService();
+        _maxRetries = maxRetries;
         _connection.Open();
     }
 
@@ -30,6 +36,14 @@ public sealed class MatchingPricingApiFactory : WebApplicationFactory<Program>
 
             services.AddDbContext<ApplicationDbContext>(options =>
                 options.UseSqlite(_connection));
+
+            services.AddHttpClient(nameof(IDispatchTripClient))
+                .ConfigurePrimaryHttpMessageHandler(() => _tripService);
+
+            if (_maxRetries is int maxRetries)
+            {
+                services.AddSingleton(new DriverMatchingOptions { MaxRetries = maxRetries });
+            }
         });
     }
 
@@ -44,6 +58,14 @@ public sealed class MatchingPricingApiFactory : WebApplicationFactory<Program>
     {
         base.Dispose(disposing);
         _connection.Dispose();
+    }
+
+    private sealed class MissingTripService : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
     }
 }
 

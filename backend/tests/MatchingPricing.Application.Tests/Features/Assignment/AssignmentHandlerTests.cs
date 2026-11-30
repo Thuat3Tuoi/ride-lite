@@ -1,4 +1,5 @@
 using BuildingBlocks.SharedKernel.Exceptions;
+using MatchingPricing.Application.Features.Assignment;
 using MatchingPricing.Application.Features.Assignment.Commands.AcceptAssignment;
 using MatchingPricing.Application.Features.Assignment.Commands.CreateAssignment;
 using MatchingPricing.Application.Features.Assignment.Commands.RejectAssignment;
@@ -17,6 +18,7 @@ public class AssignmentHandlerTests
     private readonly FakeDriverAssignmentRepository _assignmentRepo = new();
     private readonly FakeDriverRepository _driverRepo = new();
     private readonly FakePricingCalculator _pricingCalculator = new();
+    private readonly FakeDispatchTripClient _tripClient = new();
 
     private async Task<Domain.Entities.Driver> SeedAvailableDriverAsync()
     {
@@ -30,7 +32,7 @@ public class AssignmentHandlerTests
     public async Task CreateAssignment_WhenDriverAvailable_ShouldCreateOfferedAssignment()
     {
         var driver = await SeedAvailableDriverAsync();
-        var handler = new CreateAssignmentHandler(_assignmentRepo, _driverRepo);
+        var handler = new CreateAssignmentHandler(_assignmentRepo, _driverRepo, _tripClient);
         var command = new CreateAssignmentCommand(100L, driver.Id, TimeSpan.FromSeconds(30));
 
         var result = await handler.HandleAsync(command);
@@ -47,7 +49,7 @@ public class AssignmentHandlerTests
         var driver = Domain.Entities.Driver.Create("Driver", "0901234567", status: DriverStatus.offline);
         await _driverRepo.AddAsync(driver);
 
-        var handler = new CreateAssignmentHandler(_assignmentRepo, _driverRepo);
+        var handler = new CreateAssignmentHandler(_assignmentRepo, _driverRepo, _tripClient);
         var command = new CreateAssignmentCommand(100L, driver.Id);
 
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -61,7 +63,7 @@ public class AssignmentHandlerTests
         var assignment = DriverAssignment.Create(100L, driver.Id, TimeSpan.FromMinutes(2));
         await _assignmentRepo.AddAsync(assignment);
 
-        var handler = new AcceptAssignmentHandler(_assignmentRepo, _driverRepo);
+        var handler = new AcceptAssignmentHandler(_assignmentRepo, _driverRepo, _tripClient);
         var result = await handler.HandleAsync(new AcceptAssignmentCommand(assignment.Id, driver.Id));
 
         Assert.Equal(AssignmentStatus.ACCEPTED.ToString(), result.Status);
@@ -84,7 +86,7 @@ public class AssignmentHandlerTests
         var assignment2 = DriverAssignment.Create(100L, driver2.Id, TimeSpan.FromMinutes(2));
         await _assignmentRepo.AddAsync(assignment2);
 
-        var handler = new AcceptAssignmentHandler(_assignmentRepo, _driverRepo);
+        var handler = new AcceptAssignmentHandler(_assignmentRepo, _driverRepo, _tripClient);
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new AcceptAssignmentCommand(assignment2.Id, driver2.Id)));
 
@@ -98,7 +100,7 @@ public class AssignmentHandlerTests
         var assignment = DriverAssignment.Create(100L, driver.Id, TimeSpan.FromMinutes(2));
         await _assignmentRepo.AddAsync(assignment);
 
-        var handler = new AcceptAssignmentHandler(_assignmentRepo, _driverRepo);
+        var handler = new AcceptAssignmentHandler(_assignmentRepo, _driverRepo, _tripClient);
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new AcceptAssignmentCommand(assignment.Id, 999L)));
 
@@ -112,7 +114,7 @@ public class AssignmentHandlerTests
         var assignment = DriverAssignment.Create(100L, driver.Id, TimeSpan.FromMinutes(2));
         await _assignmentRepo.AddAsync(assignment);
 
-        var handler = new RejectAssignmentHandler(_assignmentRepo);
+        var handler = new RejectAssignmentHandler(_assignmentRepo, _driverRepo, _tripClient, new DriverMatchingOptions());
         var result = await handler.HandleAsync(new RejectAssignmentCommand(assignment.Id, driver.Id));
 
         Assert.Equal(AssignmentStatus.REJECTED.ToString(), result.Status);
@@ -130,6 +132,18 @@ public class AssignmentHandlerTests
         Assert.Equal(60000m, result.Fare);
         Assert.True(result.DistanceKm > 0);
         Assert.Equal("VND", result.Currency);
+    }
+
+    private sealed class FakeDispatchTripClient : IDispatchTripClient
+    {
+        public Task<DispatchTrip?> GetTripAsync(long tripId, CancellationToken cancellationToken) =>
+            Task.FromResult<DispatchTrip?>(null);
+
+        public Task MarkNoDriverAsync(long tripId, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Test trip does not exist.");
+
+        public Task AcceptDriverAsync(long tripId, long driverId, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Test trip does not exist.");
     }
 }
 

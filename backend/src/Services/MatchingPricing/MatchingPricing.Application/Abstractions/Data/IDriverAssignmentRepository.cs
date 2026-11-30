@@ -4,6 +4,13 @@ namespace MatchingPricing.Application.Abstractions.Data;
 
 public interface IDriverAssignmentRepository
 {
+    Task<long?> GetTripIdAsync(long assignmentId, CancellationToken cancellationToken);
+
+    Task<TResult> InTripTransactionAsync<TResult>(
+        long tripId,
+        Func<Task<TResult>> action,
+        CancellationToken cancellationToken);
+
     Task<DriverAssignment?> GetByIdAsync(
         long id,
         CancellationToken cancellationToken = default);

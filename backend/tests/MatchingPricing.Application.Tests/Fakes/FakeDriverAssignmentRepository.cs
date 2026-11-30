@@ -10,6 +10,19 @@ public sealed class FakeDriverAssignmentRepository : IDriverAssignmentRepository
     public List<DriverAssignment> Assignments { get; } = [];
     public bool Saved { get; private set; }
 
+    public Task<long?> GetTripIdAsync(long assignmentId, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(Assignments.FirstOrDefault(assignment => assignment.Id == assignmentId)?.TripId);
+    }
+
+    public Task<TResult> InTripTransactionAsync<TResult>(
+        long tripId,
+        Func<Task<TResult>> action,
+        CancellationToken cancellationToken)
+    {
+        return action();
+    }
+
     public Task<DriverAssignment?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
     {
         return Task.FromResult(Assignments.FirstOrDefault(a => a.Id == id));

@@ -47,13 +47,13 @@ public sealed class DriverAssignment
         };
     }
 
-    public void Accept()
+    public void Accept(bool alreadyAcceptedByTrip = false)
     {
         if (Status != AssignmentStatus.OFFERED)
             throw new InvalidOperationException($"Cannot accept assignment when status is '{Status}'.");
 
         var now = DateTimeOffset.UtcNow;
-        if (now > ExpiresAt)
+        if (now > ExpiresAt && !alreadyAcceptedByTrip)
         {
             Status = AssignmentStatus.EXPIRED;
             UpdatedAt = now;

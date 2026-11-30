@@ -4,6 +4,7 @@ using MatchingPricing.Infrastructure.Data.DataContext;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using NetTopologySuite.Geometries;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
@@ -20,6 +21,7 @@ namespace MatchingPricing.Infrastructure.Data.Migrations
                 .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "postgis");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("MatchingPricing.Domain.Entities.Driver", b =>
@@ -45,7 +47,7 @@ namespace MatchingPricing.Infrastructure.Data.Migrations
                         .HasPrecision(10, 7)
                         .HasColumnType("numeric(10,7)");
 
-                    b.Property<string>("Location")
+                    b.Property<Point>("Location")
                         .HasColumnType("geography(Point,4326)");
 
                     b.Property<DateTimeOffset?>("LocationUpdatedAt")

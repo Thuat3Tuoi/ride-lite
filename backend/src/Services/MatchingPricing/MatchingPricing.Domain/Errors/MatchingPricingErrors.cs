@@ -66,6 +66,24 @@ public static class MatchingPricingErrors
         ErrorType.Forbidden
     );
 
+    public static readonly ErrorCode TripNotSearching = new(
+        3026,
+        "Trip is no longer accepting driver offers.",
+        ErrorType.Conflict
+    );
+
+    public static readonly ErrorCode TripServiceUnavailable = new(
+        3027,
+        "Trip Service is unavailable.",
+        ErrorType.Internal
+    );
+
+    public static readonly ErrorCode DriverAlreadyOffered = new(
+        3028,
+        "This driver has already received an offer for this trip.",
+        ErrorType.Conflict
+    );
+
     // Validation (3000, 3006 - 3010, 3025)
     public static readonly ErrorCode InvalidParameters = new(
         3000,

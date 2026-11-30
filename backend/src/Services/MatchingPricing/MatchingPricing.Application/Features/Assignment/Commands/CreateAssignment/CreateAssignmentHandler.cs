@@ -11,18 +11,31 @@ public sealed class CreateAssignmentHandler : ICommandHandler<CreateAssignmentCo
 {
     private readonly IDriverAssignmentRepository _assignmentRepository;
     private readonly IDriverRepository _driverRepository;
+    private readonly IDispatchTripClient _tripClient;
 
     public CreateAssignmentHandler(
         IDriverAssignmentRepository assignmentRepository,
-        IDriverRepository driverRepository)
+        IDriverRepository driverRepository,
+        IDispatchTripClient tripClient)
     {
         _assignmentRepository = assignmentRepository;
         _driverRepository = driverRepository;
+        _tripClient = tripClient;
     }
 
-    public async Task<CreateAssignmentResult> HandleAsync(
+    public Task<CreateAssignmentResult> HandleAsync(
         CreateAssignmentCommand command,
         CancellationToken cancellationToken = default)
+    {
+        return _assignmentRepository.InTripTransactionAsync(
+            command.TripId,
+            () => CreateAsync(command, cancellationToken),
+            cancellationToken);
+    }
+
+    private async Task<CreateAssignmentResult> CreateAsync(
+        CreateAssignmentCommand command,
+        CancellationToken cancellationToken)
     {
         var driver = await _driverRepository.GetByIdAsync(command.DriverId, cancellationToken);
         if (driver is null)
@@ -39,6 +52,21 @@ public sealed class CreateAssignmentHandler : ICommandHandler<CreateAssignmentCo
         if (existingAccepted is not null)
         {
             throw new AppException(MatchingPricingErrors.TripAlreadyAssigned);
+        }
+
+        var trip = await _tripClient.GetTripAsync(command.TripId, cancellationToken);
+        if (trip is not null)
+        {
+            if (!trip.IsSearching)
+            {
+                throw new AppException(MatchingPricingErrors.TripNotSearching);
+            }
+
+            var offers = await _assignmentRepository.GetByTripIdAsync(command.TripId, cancellationToken);
+            if (offers.Any(offer => offer.DriverId == command.DriverId))
+            {
+                throw new AppException(MatchingPricingErrors.DriverAlreadyOffered);
+            }
         }
 
         var assignment = DriverAssignment.Create(

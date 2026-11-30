@@ -37,7 +37,7 @@ public static class DependencyInjection
                 "Database connection string is not configured.");
 
         services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseNpgsql(connectionString));
+            options.UseNpgsql(connectionString, postgres => postgres.UseNetTopologySuite()));
 
         // Repositories
         services.AddScoped<IDriverRepository, DriverRepository>();

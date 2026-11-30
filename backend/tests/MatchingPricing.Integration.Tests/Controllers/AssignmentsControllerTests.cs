@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using MatchingPricing.Application.Features.Assignment;
 using MatchingPricing.Domain.Enumerators;
 using MatchingPricing.Integration.Tests.Infrastructure;
 using MatchingPricing.Presentation.Contracts.Requests;
@@ -67,6 +68,63 @@ public sealed class AssignmentsControllerTests
         var rejectResponse = await client.PostAsJsonAsync($"/assignments/{assignment!.Id}/reject",
             new RejectAssignmentRequest(driverId));
         Assert.Equal(HttpStatusCode.OK, rejectResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task RejectAssignment_OffersTheNextDriverOnce_ThenClosesTripBeyondRetryLimit()
+    {
+        using var tripService = new SearchingTripService();
+        using var factory = new MatchingPricingApiFactory(tripService, maxRetries: 1);
+        using var client = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
+
+        var firstDriver = await CreateAvailableDriverAsync(client, "0908000011");
+        var secondDriver = await CreateAvailableDriverAsync(client, "0908000012");
+        var thirdDriver = await CreateAvailableDriverAsync(client, "0908000013");
+        foreach (var (driverId, latitude) in new[] { (firstDriver, 10.770m), (secondDriver, 10.771m), (thirdDriver, 10.772m) })
+        {
+            using var location = await client.PostAsJsonAsync($"/drivers/{driverId}/location",
+                new UpdateDriverLocationRequest(latitude, 106.69m));
+            location.EnsureSuccessStatusCode();
+        }
+
+        const long tripId = 4001;
+        using var create = await client.PostAsJsonAsync("/assignments", new CreateAssignmentRequest(tripId, firstDriver));
+        create.EnsureSuccessStatusCode();
+        var firstOffer = await create.Content.ReadFromJsonAsync<DriverAssignmentResponse>();
+        Assert.NotNull(firstOffer);
+
+        for (var repeat = 0; repeat < 2; repeat++)
+        {
+            using var reject = await client.PostAsJsonAsync($"/assignments/{firstOffer.Id}/reject",
+                new RejectAssignmentRequest(firstDriver));
+            reject.EnsureSuccessStatusCode();
+        }
+
+        var offers = await client.GetFromJsonAsync<DriverAssignmentResponse[]>($"/assignments?tripId={tripId}");
+        Assert.NotNull(offers);
+        var secondOffer = Assert.Single(offers, offer => offer.Status == "OFFERED");
+        Assert.Equal(2, offers.Length);
+        Assert.Equal(secondDriver, secondOffer.DriverId);
+
+        tripService.FailNextNoDriver = true;
+        using var failedReject = await client.PostAsJsonAsync($"/assignments/{secondOffer.Id}/reject",
+            new RejectAssignmentRequest(secondDriver));
+        Assert.Equal(HttpStatusCode.InternalServerError, failedReject.StatusCode);
+
+        offers = await client.GetFromJsonAsync<DriverAssignmentResponse[]>($"/assignments?tripId={tripId}");
+        Assert.NotNull(offers);
+        Assert.Equal(secondOffer.Id, Assert.Single(offers, offer => offer.Status == "OFFERED").Id);
+
+        using var lastReject = await client.PostAsJsonAsync($"/assignments/{secondOffer.Id}/reject",
+            new RejectAssignmentRequest(secondDriver));
+        lastReject.EnsureSuccessStatusCode();
+
+        offers = await client.GetFromJsonAsync<DriverAssignmentResponse[]>($"/assignments?tripId={tripId}");
+        Assert.NotNull(offers);
+        Assert.Equal(2, offers.Length);
+        Assert.All(offers, offer => Assert.Equal("REJECTED", offer.Status));
+        Assert.Equal("NO_DRIVER_FOUND", tripService.Status);
     }
 
     [Fact]
@@ -138,6 +196,35 @@ public sealed class AssignmentsControllerTests
             new CreateAssignmentRequest(0, 0));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    private sealed class SearchingTripService : HttpMessageHandler
+    {
+        public string Status { get; private set; } = "SEARCHING_DRIVER";
+        public bool FailNextNoDriver { get; set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new DispatchTrip(Status, null, 10.77m, 106.69m))
+                });
+            }
+
+            Assert.EndsWith("/no-driver", request.RequestUri!.AbsolutePath);
+            if (FailNextNoDriver)
+            {
+                FailNextNoDriver = false;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            }
+
+            Status = "NO_DRIVER_FOUND";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+        }
     }
 }
 

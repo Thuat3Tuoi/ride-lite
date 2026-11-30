@@ -15,6 +15,34 @@ public sealed class DriverAssignmentRepository : IDriverAssignmentRepository
         _context = context;
     }
 
+    public Task<long?> GetTripIdAsync(long assignmentId, CancellationToken cancellationToken)
+    {
+        return _context.DriverAssignments
+            .Where(assignment => assignment.Id == assignmentId)
+            .Select(assignment => (long?)assignment.TripId)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<TResult> InTripTransactionAsync<TResult>(
+        long tripId,
+        Func<Task<TResult>> action,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        if (_context.Database.IsNpgsql())
+        {
+            // Every assignment writer takes this lock before reading the trip's offer history.
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock({tripId})",
+                cancellationToken);
+        }
+
+        var result = await action();
+        await transaction.CommitAsync(cancellationToken);
+        
+        return result;
+    }
+
     public async Task<DriverAssignment?> GetByIdAsync(
         long id,
         CancellationToken cancellationToken = default)
