@@ -2,7 +2,6 @@ using BuildingBlocks.SharedKernel.Exceptions;
 using Trip.Application.Abstractions.Data;
 using Trip.Application.Abstractions.Messaging;
 using Trip.Application.Abstractions.Payment;
-using Trip.Application.Features.Checkout;
 using Trip.Domain.Enumerators;
 using Trip.Domain.Errors;
 
@@ -10,8 +9,7 @@ namespace Trip.Application.Features.Trip.Commands.DropOffTrip;
 
 public sealed class DropOffTripHandler(
     ITripRepository tripRepository,
-    ITripPaymentClient paymentClient,
-    TripCheckoutCoordinator checkoutCoordinator
+    ITripPaymentClient paymentClient
 ) : ICommandHandler<DropOffTripCommand, DropOffTripResult>
 {
     public async Task<DropOffTripResult> HandleAsync(
@@ -51,7 +49,7 @@ public sealed class DropOffTripHandler(
 
             trip.DropOff(method ?? TripPaymentMethods.Cash);
 
-            // Payment reads the saved fare and status back from Trip Service.
+            // The checkout request is written to the outbox with the trip transition.
             await tripRepository.SaveChangesAsync(cancellationToken);
         }
         else if (method is not null && trip.PaymentMethod is not null && method != trip.PaymentMethod)
@@ -59,15 +57,15 @@ public sealed class DropOffTripHandler(
             throw new AppException(TripErrors.PaymentCheckoutConflict);
         }
 
-        var checkout = await checkoutCoordinator.GetOrStartAsync(trip, restartExhausted: false, cancellationToken);
+        var checkout = TripCheckout.FromTrip(trip);
 
         return new DropOffTripResult(
             trip.Id,
             trip.Status.ToString(),
             trip.DroppedOffAt!.Value,
             trip.UpdatedAt,
-            checkout?.PaymentId ?? trip.PaymentId,
-            checkout?.GetCheckoutUrl(trip.PaymentMethod)
+            checkout?.PaymentId,
+            checkout?.CheckoutUrl
         );
     }
 }

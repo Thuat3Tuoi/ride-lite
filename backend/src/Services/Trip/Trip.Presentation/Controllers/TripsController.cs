@@ -286,10 +286,10 @@ public sealed class TripsController(ITripRepository trips) : ControllerBase
     [Authorize(Roles = RideLiteAccess.Drivers)]
     [HttpPost("{id:long}/dropoff")]
     [ProducesResponseType(typeof(DropOffTripResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(DropOffTripResult), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> DropOff(
         long id,
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DropOffTripRequest? request,
@@ -304,7 +304,9 @@ public sealed class TripsController(ITripRepository trips) : ControllerBase
         var command = new DropOffTripCommand(id, request?.PaymentMethod);
         var result = await handler.HandleAsync(command, cancellationToken);
 
-        return Ok(result);
+        return result.Status == nameof(TripStatus.PAYMENT_PENDING) && result.PaymentId is null
+            ? Accepted(Url.Action(nameof(GetPaymentRetry), new { id }), result)
+            : Ok(result);
     }
 
     [Authorize(Roles = RideLiteAccess.PaymentService)]
@@ -356,21 +358,23 @@ public sealed class TripsController(ITripRepository trips) : ControllerBase
             return NotFound();
         }
 
-        var paymentId = trip.PaymentId ?? job.CheckoutPaymentId;
-        var checkoutUrl = paymentId is long checkoutId
-            ? new TripCheckout(checkoutId, trip.Status == TripStatus.PAYMENT_PENDING && job.AwaitingPayment)
-                .GetCheckoutUrl(trip.PaymentMethod)
-            : null;
-        return Ok(new { trip.PaymentAttemptId, PaymentId = paymentId, CheckoutUrl = checkoutUrl, Retry = job.Snapshot() });
+        var checkout = TripCheckout.FromTrip(trip);
+        return Ok(new
+        {
+            trip.PaymentAttemptId,
+            PaymentId = checkout?.PaymentId,
+            CheckoutUrl = checkout?.CheckoutUrl,
+            Retry = job.Snapshot()
+        });
     }
 
     [Authorize(Roles = RideLiteAccess.Users)]
     [HttpPost("{id:long}/retry-payment")]
     [ProducesResponseType(typeof(RetryTripPaymentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(RetryTripPaymentResult), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> RetryPayment(
         long id,
         [FromServices] ICommandHandler<RetryTripPaymentCommand, RetryTripPaymentResult> handler,
@@ -384,7 +388,9 @@ public sealed class TripsController(ITripRepository trips) : ControllerBase
         var command = new RetryTripPaymentCommand(id);
         var result = await handler.HandleAsync(command, cancellationToken);
 
-        return Ok(result);
+        return result.Status == nameof(TripStatus.PAYMENT_PENDING) && result.PaymentId is null
+            ? Accepted(Url.Action(nameof(GetPaymentRetry), new { id }), result)
+            : Ok(result);
     }
 
     [Authorize(Roles = RideLiteAccess.Drivers)]
@@ -499,7 +505,8 @@ public sealed class TripsController(ITripRepository trips) : ControllerBase
             result.CancelledBy,
             result.CancelReason,
             PaymentId: result.PaymentId,
-            PricingMethod: result.PricingMethod
+            PricingMethod: result.PricingMethod,
+            HasPaymentRequest: result.HasPaymentRequest
         );
     }
 }

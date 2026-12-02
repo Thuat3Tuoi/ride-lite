@@ -1,7 +1,12 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using RideLite.Messaging;
 using System.Net;
 using System.Net.Http.Json;
 using Trip.Domain.Enumerators;
 using Trip.Integration.Tests.Infrastructure;
+using Trip.Infrastructure.Data.DataContext;
+using Trip.Infrastructure.Services.Messaging;
 using Trip.Presentation.Contracts.Requests;
 using Trip.Presentation.Contracts.Responses;
 using Xunit;
@@ -137,10 +142,10 @@ public sealed class TripsControllerTests
         Assert.Equal(HttpStatusCode.BadRequest, prematureCompletion.StatusCode);
 
         var droppedOff = await client.PostAsJsonAsync($"/trips/{tripId}/dropoff", new { });
-        Assert.Equal(HttpStatusCode.OK, droppedOff.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, droppedOff.StatusCode);
         var checkout = await droppedOff.Content.ReadFromJsonAsync<
             Trip.Application.Features.Trip.Commands.DropOffTrip.DropOffTripResult>();
-        Assert.Equal(123L, checkout!.PaymentId);
+        Assert.Null(checkout!.PaymentId);
         var unpaidCompletion = await client.PostAsJsonAsync($"/trips/{tripId}/complete", new { });
         Assert.Equal(HttpStatusCode.BadRequest, unpaidCompletion.StatusCode);
 
@@ -226,7 +231,7 @@ public sealed class TripsControllerTests
     }
 
     [Fact]
-    public async Task PaymentLifecycle_DropOffAndMarkPaid_Returns200Ok()
+    public async Task PaymentLifecycle_DropOffQueuesOneRequestAndRetryUsesNewAttemptAfterRejection()
     {
         using var factory = new TripApiFactory();
         using var client = factory.CreateClient();
@@ -251,7 +256,52 @@ public sealed class TripsControllerTests
         // dropoff -> PAYMENT_PENDING
         var dropoffResp = await client.PostAsJsonAsync($"/trips/{trip.Id}/dropoff",
             new { paymentMethod = "BANK_TRANSFER" });
-        Assert.Equal(HttpStatusCode.OK, dropoffResp.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, dropoffResp.StatusCode);
+        Assert.Equal($"/trips/{trip.Id}/payment-retry", dropoffResp.Headers.Location!.OriginalString);
+        var repeated = await client.PostAsJsonAsync($"/trips/{trip.Id}/dropoff", new { });
+        Assert.Equal(HttpStatusCode.Accepted, repeated.StatusCode);
+
+        Guid firstAttemptId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var request = await db.Outbox.SingleAsync(row => row.Name == RideEventNames.TripPaymentRequested);
+            Assert.Equal(trip.Id, request.TripId);
+            Assert.Equal(new TripPaymentRequested("BANK_TRANSFER", trip.Cost), request.Read<TripPaymentRequested>());
+            firstAttemptId = request.Id;
+
+            var handler = ActivatorUtilities.CreateInstance<TripEventHandler>(scope.ServiceProvider);
+            var rejected = OutboxMessage.Create(RideEventNames.PaymentCheckoutRejected, trip.Id,
+                new PaymentCheckoutRejected(firstAttemptId, false, "Checkout unavailable"));
+            await handler.HandleAsync(rejected, default);
+            await db.SaveChangesAsync();
+        }
+
+        var failed = await client.GetFromJsonAsync<TripResponse>($"/trips/{trip.Id}");
+        Assert.Equal("PAYMENT_FAILED", failed!.Status);
+        var retry = await client.PostAsJsonAsync($"/trips/{trip.Id}/retry-payment", new { });
+        Assert.Equal(HttpStatusCode.Accepted, retry.StatusCode);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var request = await db.Outbox.SingleAsync(row =>
+                row.Name == RideEventNames.TripPaymentRequested && row.Id != firstAttemptId);
+            Assert.Equal(new TripPaymentRequested("BANK_TRANSFER", trip.Cost), request.Read<TripPaymentRequested>());
+
+            var handler = ActivatorUtilities.CreateInstance<TripEventHandler>(scope.ServiceProvider);
+            var stale = OutboxMessage.Create(RideEventNames.PaymentCheckoutRejected, trip.Id,
+                new PaymentCheckoutRejected(firstAttemptId, false, "Previous attempt"));
+            await handler.HandleAsync(stale, default);
+            var opened = OutboxMessage.Create(RideEventNames.PaymentCheckoutOpened, trip.Id,
+                new PaymentCheckoutOpened(request.Id, 888L, AwaitingPayment: true));
+            await handler.HandleAsync(opened, default);
+            await db.SaveChangesAsync();
+        }
+
+        var ready = await client.GetFromJsonAsync<System.Text.Json.JsonElement>($"/trips/{trip.Id}/payment-retry");
+        Assert.Equal(888L, ready.GetProperty("paymentId").GetInt64());
+        Assert.Equal("/api/payments/888/checkout", ready.GetProperty("checkoutUrl").GetString());
 
         // mark-paid -> PAID
         var markPaidResp = await client.PostAsJsonAsync($"/trips/{trip.Id}/mark-paid", new MarkTripPaidRequest { PaymentId = 888L });

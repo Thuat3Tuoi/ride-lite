@@ -14,29 +14,13 @@ public sealed class CreatePaymentHandler(
     CheckoutOptions checkoutOptions
 ) : ICommandHandler<CreatePaymentCommand, CreatePaymentResult>
 {
+    internal const string TripCheckoutKeyPrefix = "trip-checkout-";
+
     public async Task<CreatePaymentResult> HandleAsync(
         CreatePaymentCommand command,
         CancellationToken cancellationToken = default)
     {
-        var paymentMethod = command.PaymentMethod?.Trim().ToUpperInvariant();
-        if (!PaymentMethodCodes.IsSupported(paymentMethod))
-        {
-            throw new AppException(PaymentErrors.PaymentMethodUnsupported);
-        }
-
-        var usesSePay = PaymentMethodCodes.IsOnline(paymentMethod);
-        if (usesSePay && !checkoutOptions.SePayEnabled)
-        {
-            throw new AppException(PaymentErrors.CheckoutUnavailable);
-        }
-
-        var payment = PaymentEntity.Create(
-            command.TripId,
-            paymentMethod!,
-            command.Amount,
-            command.IdempotencyKey,
-            usesSePay ? PaymentMethodCodes.SePayProvider : PaymentMethodCodes.Cash
-        );
+        var payment = CreateCheckout(command);
 
         // 2. Kiểm tra trùng idempotency key (nếu có)
         if (!string.IsNullOrWhiteSpace(payment.IdempotencyKey))
@@ -53,13 +37,10 @@ public sealed class CreatePaymentHandler(
         }
 
         var fare = await tripClient.GetPayableFareAsync(command.TripId, cancellationToken);
-        var cannotEncodeVnd = usesSePay && fare != decimal.Truncate(fare);
-        if (fare != command.Amount || cannotEncodeVnd)
+        if (fare != command.Amount || payment.InvoiceNumber is not null && fare != decimal.Truncate(fare))
         {
             throw new AppException(PaymentErrors.InvalidAmount);
         }
-
-        payment.ConfigureTripCheckout(usesSePay ? $"RID-{Guid.NewGuid():N}" : null);
 
         await paymentRepository.AddAsync(payment, cancellationToken);
         await paymentRepository.SaveChangesAsync(cancellationToken);
@@ -74,5 +55,57 @@ public sealed class CreatePaymentHandler(
             payment.CreatedAt,
             payment.InvoiceNumber is not null
         );
+    }
+
+    public async Task<PaymentEntity> OpenTripCheckoutAsync(
+        long tripId, Guid attemptId, string method, decimal amount, CancellationToken cancellationToken)
+    {
+        if (amount <= 0)
+        {
+            throw new AppException(PaymentErrors.InvalidAmount);
+        }
+
+        var key = TripCheckoutKeyPrefix + attemptId.ToString("N");
+        var existing = await paymentRepository.FindTripCheckoutAsync(tripId, key, cancellationToken);
+        if (existing is not null)
+        {
+            if (existing.PaymentMethod != method || existing.Amount != amount
+                || existing.Status is not (PaymentStatus.Pending or PaymentStatus.Processing or PaymentStatus.Succeeded))
+            {
+                throw new AppException(PaymentErrors.InvalidCheckoutState);
+            }
+
+            return existing;
+        }
+
+        var payment = CreateCheckout(new CreatePaymentCommand(tripId, method, amount, key));
+        if (payment.InvoiceNumber is not null && amount != decimal.Truncate(amount))
+        {
+            throw new AppException(PaymentErrors.InvalidAmount);
+        }
+
+        await paymentRepository.AddAsync(payment, cancellationToken);
+        await paymentRepository.SaveChangesAsync(cancellationToken);
+        return payment;
+    }
+
+    private PaymentEntity CreateCheckout(CreatePaymentCommand command)
+    {
+        var method = command.PaymentMethod?.Trim().ToUpperInvariant();
+        if (!PaymentMethodCodes.IsSupported(method))
+        {
+            throw new AppException(PaymentErrors.PaymentMethodUnsupported);
+        }
+
+        var usesSePay = PaymentMethodCodes.IsOnline(method);
+        if (usesSePay && !checkoutOptions.SePayEnabled)
+        {
+            throw new AppException(PaymentErrors.CheckoutUnavailable);
+        }
+
+        var payment = PaymentEntity.Create(command.TripId, method!, command.Amount, command.IdempotencyKey,
+            usesSePay ? PaymentMethodCodes.SePayProvider : PaymentMethodCodes.Cash);
+        payment.ConfigureTripCheckout(usesSePay ? $"RID-{Guid.NewGuid():N}" : null);
+        return payment;
     }
 }

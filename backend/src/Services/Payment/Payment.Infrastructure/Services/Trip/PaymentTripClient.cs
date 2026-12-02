@@ -21,7 +21,7 @@ public sealed class PaymentTripClient(HttpClient client) : IPaymentTripClient
 
             response.EnsureSuccessStatusCode();
             var trip = await response.Content.ReadFromJsonAsync<TripFare>(cancellationToken);
-            if (trip?.Status != "PAYMENT_PENDING")
+            if (trip is not { Status: "PAYMENT_PENDING" } || trip.HasPaymentRequest == true)
             {
                 throw new AppException(PaymentErrors.InvalidCheckoutState);
             }
@@ -66,6 +66,6 @@ public sealed class PaymentTripClient(HttpClient client) : IPaymentTripClient
         }
     }
 
-    private sealed record TripFare(decimal Cost, string Status);
+    private sealed record TripFare(decimal Cost, string Status, bool? HasPaymentRequest);
     private sealed record TripError(int Code);
 }

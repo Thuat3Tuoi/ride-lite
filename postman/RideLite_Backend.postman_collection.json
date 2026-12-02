@@ -460,7 +460,7 @@
                     "dropoff"
                   ]
                 },
-                "description": "Trả khách và tự tạo giao dịch tiền mặt. Collection lưu paymentId để dùng ở Confirm Cash Payment. Gửi lại request nếu Payment trả 503."
+                "description": "Ghi nhận trả khách và gửi yêu cầu mở checkout qua RabbitMQ. Tiếp tục bằng Get Trip Checkout Status."
               },
               "event": [
                 {
@@ -468,19 +468,57 @@
                   "script": {
                     "exec": [
                       "pm.collectionVariables.unset('paymentId');",
-                      "if (pm.response.code === 200) {",
-                      "    const trip = pm.response.json();",
-                      "    pm.test('Payment started', function () {",
-                      "        pm.expect(trip.status).to.eql('PAYMENT_PENDING');",
-                      "        pm.expect(trip.paymentId).to.be.a('number');",
-                      "    });",
-                      "    pm.collectionVariables.set('paymentId', trip.paymentId);",
-                      "}"
+                      "pm.test('Drop-off accepted', function () {",
+                      "    pm.expect(pm.response.code).to.be.oneOf([202, 200]);",
+                      "    pm.expect(pm.response.json().status).to.eql('PAYMENT_PENDING');",
+                      "});"
                     ],
                     "type": "text/javascript"
                   }
                 }
               ]
+            },
+            {
+              "name": "Get Trip Checkout Status",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Checkout status available', function () { pm.response.to.have.status(200); });",
+                      "if (pm.response.code === 200) {",
+                      "    const checkout = pm.response.json();",
+                      "    if (checkout.retry.status === 'Rejected') {",
+                      "        pm.test('Payment accepted the request', function () {",
+                      "            pm.expect.fail('Checkout rejected with code ' + checkout.retry.lastErrorCode);",
+                      "        });",
+                      "    }",
+                      "    if (typeof checkout.paymentId === 'number') {",
+                      "        pm.collectionVariables.set('paymentId', String(checkout.paymentId));",
+                      "    }",
+                      "}"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/trips/{{tripId}}/payment-retry",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "trips",
+                    "{{tripId}}",
+                    "payment-retry"
+                  ]
+                },
+                "description": "Gửi lại request nếu paymentId còn null. Collection lưu ID giao dịch khi checkout sẵn sàng."
+              }
             },
             {
               "name": "Complete Trip (after payment)",
@@ -1005,7 +1043,7 @@
                     "payments"
                   ]
                 },
-                "description": "Dùng cho chuyến cũ đang PAYMENT_PENDING chưa tạo giao dịch. Với chuyến mới, Drop Off Rider trả paymentId để xác nhận tiền mặt."
+                "description": "Dùng cho chuyến cũ đang PAYMENT_PENDING chưa tạo giao dịch. Với chuyến mới, dùng Drop Off Rider và Get Trip Checkout Status."
               }
             },
             {
@@ -1158,45 +1196,41 @@
               }
             },
             {
-              "name": "4.6 Create Payment (To Test Cancel)",
+              "name": "4.6 Get Cash Checkout (To Test Cancel)",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "exec": [
-                      "pm.test('Status code is 201 Created', function () {",
-                      "    pm.response.to.have.status(201);",
-                      "});",
-                      "var data = pm.response.json();",
-                      "pm.collectionVariables.set('cancelPaymentId', data.id.toString());"
+                      "pm.collectionVariables.unset('cancelPaymentId');",
+                      "pm.test('Checkout status available', function () { pm.response.to.have.status(200); });",
+                      "if (pm.response.code === 200) {",
+                      "    const checkout = pm.response.json();",
+                      "    if (typeof checkout.paymentId === 'number') {",
+                      "        pm.collectionVariables.set('cancelPaymentId', String(checkout.paymentId));",
+                      "    }",
+                      "}"
                     ],
                     "type": "text/javascript"
                   }
                 }
               ],
               "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"tripId\": {{cancelPaymentTripId}},\n  \"paymentMethod\": \"CASH\",\n  \"amount\": {{cancelPaymentTripFare}},\n  \"idempotencyKey\": \"PAY-CANCEL-{{$timestamp}}\"\n}"
-                },
+                "method": "GET",
+                "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/api/payments",
+                  "raw": "{{baseUrl}}/api/trips/{{cancelPaymentTripId}}/payment-retry",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "api",
-                    "payments"
+                    "trips",
+                    "{{cancelPaymentTripId}}",
+                    "payment-retry"
                   ]
                 },
-                "description": "Set cancelPaymentTripId and cancelPaymentTripFare from another trip in PAYMENT_PENDING."
+                "description": "Trả khách bằng tiền mặt cho chuyến riêng và đặt cancelPaymentTripId. Gửi lại request tra cứu nếu paymentId còn null."
               }
             },
             {
@@ -1633,19 +1667,12 @@
                   "listen": "test",
                   "script": {
                     "exec": [
-                      "pm.test('Dropoff started checkout', function () { pm.response.to.have.status(200); });",
                       "pm.collectionVariables.unset('sepayPaymentId');",
                       "pm.collectionVariables.unset('sepayCheckoutPath');",
-                      "if (pm.response.code === 200) {",
-                      "    const trip = pm.response.json();",
-                      "    pm.test('Trip is waiting for payment', function () {",
-                      "        pm.expect(trip.status).to.eql('PAYMENT_PENDING');",
-                      "        pm.expect(trip.paymentId).to.be.a('number');",
-                      "        pm.expect(trip.checkoutUrl).to.eql('/api/payments/' + trip.paymentId + '/checkout');",
-                      "    });",
-                      "    pm.collectionVariables.set('sepayPaymentId', String(trip.paymentId));",
-                      "    pm.collectionVariables.set('sepayCheckoutPath', trip.checkoutUrl);",
-                      "}"
+                      "pm.test('Drop-off accepted', function () {",
+                      "    pm.expect(pm.response.code).to.be.oneOf([202, 200]);",
+                      "    pm.expect(pm.response.json().status).to.eql('PAYMENT_PENDING');",
+                      "});"
                     ],
                     "type": "text/javascript"
                   }
@@ -1674,7 +1701,8 @@
                     "{{sepayTripId}}",
                     "dropoff"
                   ]
-                }
+                },
+                "description": "Ghi nhận trả khách và gửi yêu cầu mở checkout qua RabbitMQ. Tiếp tục bằng Tra cứu checkout SePay."
               }
             },
             {
@@ -1684,19 +1712,12 @@
                   "listen": "test",
                   "script": {
                     "exec": [
-                      "pm.test('Dropoff started checkout', function () { pm.response.to.have.status(200); });",
                       "pm.collectionVariables.unset('sepayPaymentId');",
                       "pm.collectionVariables.unset('sepayCheckoutPath');",
-                      "if (pm.response.code === 200) {",
-                      "    const trip = pm.response.json();",
-                      "    pm.test('Trip is waiting for payment', function () {",
-                      "        pm.expect(trip.status).to.eql('PAYMENT_PENDING');",
-                      "        pm.expect(trip.paymentId).to.be.a('number');",
-                      "        pm.expect(trip.checkoutUrl).to.eql('/api/payments/' + trip.paymentId + '/checkout');",
-                      "    });",
-                      "    pm.collectionVariables.set('sepayPaymentId', String(trip.paymentId));",
-                      "    pm.collectionVariables.set('sepayCheckoutPath', trip.checkoutUrl);",
-                      "}"
+                      "pm.test('Drop-off accepted', function () {",
+                      "    pm.expect(pm.response.code).to.be.oneOf([202, 200]);",
+                      "    pm.expect(pm.response.json().status).to.eql('PAYMENT_PENDING');",
+                      "});"
                     ],
                     "type": "text/javascript"
                   }
@@ -1725,7 +1746,8 @@
                     "{{sepayTripId}}",
                     "dropoff"
                   ]
-                }
+                },
+                "description": "Ghi nhận trả khách và gửi yêu cầu mở checkout qua RabbitMQ. Tiếp tục bằng Tra cứu checkout SePay."
               }
             },
             {
@@ -1735,19 +1757,12 @@
                   "listen": "test",
                   "script": {
                     "exec": [
-                      "pm.test('Dropoff started checkout', function () { pm.response.to.have.status(200); });",
                       "pm.collectionVariables.unset('sepayPaymentId');",
                       "pm.collectionVariables.unset('sepayCheckoutPath');",
-                      "if (pm.response.code === 200) {",
-                      "    const trip = pm.response.json();",
-                      "    pm.test('Trip is waiting for payment', function () {",
-                      "        pm.expect(trip.status).to.eql('PAYMENT_PENDING');",
-                      "        pm.expect(trip.paymentId).to.be.a('number');",
-                      "        pm.expect(trip.checkoutUrl).to.eql('/api/payments/' + trip.paymentId + '/checkout');",
-                      "    });",
-                      "    pm.collectionVariables.set('sepayPaymentId', String(trip.paymentId));",
-                      "    pm.collectionVariables.set('sepayCheckoutPath', trip.checkoutUrl);",
-                      "}"
+                      "pm.test('Drop-off accepted', function () {",
+                      "    pm.expect(pm.response.code).to.be.oneOf([202, 200]);",
+                      "    pm.expect(pm.response.json().status).to.eql('PAYMENT_PENDING');",
+                      "});"
                     ],
                     "type": "text/javascript"
                   }
@@ -1776,7 +1791,53 @@
                     "{{sepayTripId}}",
                     "dropoff"
                   ]
+                },
+                "description": "Ghi nhận trả khách và gửi yêu cầu mở checkout qua RabbitMQ. Tiếp tục bằng Tra cứu checkout SePay."
+              }
+            },
+            {
+              "name": "Tra cứu checkout SePay",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Checkout status available', function () { pm.response.to.have.status(200); });",
+                      "if (pm.response.code === 200) {",
+                      "    const checkout = pm.response.json();",
+                      "    if (checkout.retry.status === 'Rejected') {",
+                      "        pm.test('Payment accepted the request', function () {",
+                      "            pm.expect.fail('Checkout rejected with code ' + checkout.retry.lastErrorCode);",
+                      "        });",
+                      "    }",
+                      "    if (typeof checkout.paymentId === 'number') {",
+                      "        pm.collectionVariables.set('sepayPaymentId', String(checkout.paymentId));",
+                      "        if (checkout.checkoutUrl) {",
+                      "            pm.collectionVariables.set('sepayCheckoutPath', checkout.checkoutUrl);",
+                      "        }",
+                      "    }",
+                      "}"
+                    ],
+                    "type": "text/javascript"
+                  }
                 }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/trips/{{sepayTripId}}/payment-retry",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "trips",
+                    "{{sepayTripId}}",
+                    "payment-retry"
+                  ]
+                },
+                "description": "Gửi lại request nếu paymentId còn null. Collection lưu ID giao dịch khi checkout sẵn sàng."
               }
             },
             {
@@ -1923,11 +1984,6 @@
     },
     {
       "key": "cancelPaymentTripId",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "cancelPaymentTripFare",
       "value": "",
       "type": "string"
     },

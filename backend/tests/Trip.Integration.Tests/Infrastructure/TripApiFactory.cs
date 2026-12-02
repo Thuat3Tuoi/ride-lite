@@ -47,38 +47,27 @@ public sealed class TripApiFactory : WebApplicationFactory<Program>
 
     private sealed class ServiceStub : HttpMessageHandler
     {
-        protected override async Task<HttpResponseMessage> SendAsync(
+        protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            switch (request.RequestUri!.AbsolutePath)
+            var path = request.RequestUri!.AbsolutePath;
+            var response = path switch
             {
-                case "/price-estimates":
-                    return new HttpResponseMessage(HttpStatusCode.OK)
-                    {
-                        Content = JsonContent.Create(new { fare = 42000.5m, currency = "VND" })
-                    };
-                case "/payment-methods" when request.Method == HttpMethod.Get:
-                    return new HttpResponseMessage(HttpStatusCode.OK)
-                    {
-                        Content = JsonContent.Create(new[] { new { code = "CASH" }, new { code = "BANK_TRANSFER" } })
-                    };
-                case "/payments":
-                    var checkout = await request.Content!.ReadFromJsonAsync<Checkout>(cancellationToken);
-                    return new HttpResponseMessage(HttpStatusCode.Created)
-                    {
-                        Content = JsonContent.Create(new
-                        {
-                            id = 123L, checkout!.TripId, checkout.PaymentMethod, checkout.Amount, status = "Pending"
-                        })
-                    };
-                default:
-                    return new HttpResponseMessage(request.RequestUri.AbsolutePath.StartsWith("/internal/dispatch/")
-                        ? HttpStatusCode.NoContent
-                        : HttpStatusCode.NotFound);
-            }
+                "/price-estimates" => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new { fare = 42000.5m, currency = "VND" })
+                },
+                "/payment-methods" when request.Method == HttpMethod.Get => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new[] { new { code = "CASH" }, new { code = "BANK_TRANSFER" } })
+                },
+                "/payments" => throw new InvalidOperationException("Checkout creation must use the outbox."),
+                _ => new HttpResponseMessage(path.StartsWith("/internal/dispatch/")
+                    ? HttpStatusCode.NoContent
+                    : HttpStatusCode.NotFound)
+            };
+            return Task.FromResult(response);
         }
-
-        private sealed record Checkout(long TripId, string PaymentMethod, decimal Amount);
     }
 
     public async Task InitializeDatabaseAsync()

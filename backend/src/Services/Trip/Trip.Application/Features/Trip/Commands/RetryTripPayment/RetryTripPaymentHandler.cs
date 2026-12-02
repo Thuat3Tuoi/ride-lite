@@ -1,34 +1,34 @@
 using BuildingBlocks.SharedKernel.Exceptions;
+using BuildingBlocks.SharedKernel.Retry;
 using Trip.Application.Abstractions.Data;
 using Trip.Application.Abstractions.Messaging;
-using Trip.Application.Features.Checkout;
+using Trip.Application.Abstractions.Payment;
 using Trip.Domain.Enumerators;
 using Trip.Domain.Errors;
 
 namespace Trip.Application.Features.Trip.Commands.RetryTripPayment;
 
-public sealed class RetryTripPaymentHandler : ICommandHandler<RetryTripPaymentCommand, RetryTripPaymentResult>
+public sealed class RetryTripPaymentHandler(ITripRepository tripRepository)
+    : ICommandHandler<RetryTripPaymentCommand, RetryTripPaymentResult>
 {
-    private readonly ITripRepository _tripRepository;
-    private readonly TripCheckoutCoordinator _checkoutCoordinator;
-
-    public RetryTripPaymentHandler(ITripRepository tripRepository, TripCheckoutCoordinator checkoutCoordinator)
-    {
-        _tripRepository = tripRepository;
-        _checkoutCoordinator = checkoutCoordinator;
-    }
-
     public async Task<RetryTripPaymentResult> HandleAsync(
         RetryTripPaymentCommand command,
         CancellationToken cancellationToken = default)
     {
-        var trip = await _tripRepository.GetByIdAsync(command.TripId, cancellationToken);
+        var trip = await tripRepository.GetByIdAsync(command.TripId, cancellationToken);
         if (trip is null)
         {
             throw new AppException(TripErrors.NotFound);
         }
 
-        if (trip.Status != TripStatus.PAYMENT_PENDING || trip.PaymentAttemptId is null)
+        if (trip.Status == TripStatus.PAYMENT_PENDING && trip.PaymentAttemptId is Guid attemptId)
+        {
+            if (trip.CheckoutRetry?.Status != RetryStatus.Succeeded)
+            {
+                await tripRepository.RequeuePaymentRequestAsync(attemptId, cancellationToken);
+            }
+        }
+        else
         {
             try
             {
@@ -39,17 +39,17 @@ public sealed class RetryTripPaymentHandler : ICommandHandler<RetryTripPaymentCo
                 throw new AppException(TripErrors.InvalidStatusTransition);
             }
 
-            await _tripRepository.SaveChangesAsync(cancellationToken);
+            await tripRepository.SaveChangesAsync(cancellationToken);
         }
 
-        var checkout = await _checkoutCoordinator.GetOrStartAsync(trip, restartExhausted: true, cancellationToken);
+        var checkout = TripCheckout.FromTrip(trip);
 
         return new RetryTripPaymentResult(
             trip.Id,
             trip.Status.ToString(),
             trip.UpdatedAt,
             checkout?.PaymentId,
-            checkout?.GetCheckoutUrl(trip.PaymentMethod)
+            checkout?.CheckoutUrl
         );
     }
 }

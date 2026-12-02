@@ -20,9 +20,10 @@ internal sealed class RabbitMqWorker<TContext>(
     private static readonly (string Queue, string[] Bindings)[] Queues =
     [
         ("ridelite.trip", [RideEventNames.TripAccepted, RideEventNames.PaymentSettled,
+            RideEventNames.PaymentCheckoutOpened, RideEventNames.PaymentCheckoutRejected,
             RideEventNames.CompensationRefundOpened, RideEventNames.CompensationRefundSettled]),
         ("ridelite.matching", [RideEventNames.RideCompleted, RideEventNames.RideCancelled]),
-        ("ridelite.payment", [RideEventNames.CompensationRequested])
+        ("ridelite.payment", [RideEventNames.TripPaymentRequested, RideEventNames.CompensationRequested])
     ];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

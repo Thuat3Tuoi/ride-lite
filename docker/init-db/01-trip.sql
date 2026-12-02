@@ -170,4 +170,7 @@ CREATE INDEX "IX_event_outbox_CreatedAt_Id" ON event_outbox ("CreatedAt", "Id") 
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('20261202083317_AddRideEventDelivery', '10.0.14');
 
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261202093000_QueueTripPaymentRequests', '10.0.14');
+
 COMMIT;

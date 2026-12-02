@@ -195,7 +195,7 @@ Khi gọi `POST /api/trips` từ màn hình báo giá, gửi cùng tọa độ v
 
 Tiền mặt có sẵn mặc định. Ba phương thức online xuất hiện sau khi cấu hình SePay Sandbox. Bật các phương thức tương ứng trên merchant Sandbox. API chỉ cho phép tạo thanh toán bằng bốn lựa chọn trong bảng. Những giao dịch đã tạo bằng lựa chọn SePay gộp vẫn dùng mã hóa đơn cũ để tiếp tục hoặc nhận IPN.
 
-Trong Postman, mở thư mục **07. SePay Sandbox**, điền `sepayTripId` của chuyến đang ở `IN_PROGRESS`, rồi chọn một request trả khách theo phương thức cần thử. Collection lưu link checkout và ID giao dịch để dùng ở các bước sau. [Collection tổng hợp](postman/RideLite_Backend.postman_collection.json)
+Trong Postman, mở thư mục **07. SePay Sandbox**, điền `sepayTripId` của chuyến đang ở `IN_PROGRESS`, rồi chọn một request trả khách theo phương thức cần thử. Chạy **Tra cứu checkout SePay** để lưu link checkout và ID giao dịch. [Collection tổng hợp](postman/RideLite_Backend.postman_collection.json)
 
 Migration lưu mã phương thức và mã nhà cung cấp trên từng giao dịch rồi xóa `payment_methods`, `payment_options` và `payment_providers`. Client cũ cần chuyển từ `paymentOptionId` sang `paymentMethod` và bỏ `providerId`. Migration xóa danh mục hỗ trợ nâng cấp một chiều. [Các phương thức SePay hỗ trợ](https://developer.sepay.vn/vi/cong-thanh-toan/gioi-thieu)
 
@@ -209,7 +209,7 @@ Migration lưu mã phương thức và mã nhà cung cấp trên từng giao d�
 Khi chạy trực tiếp với cổng khác mặc định, đặt `Services__MatchingPricingUrl` và `Services__PaymentUrl` trên Trip, `DriverMatching__TripServiceUrl` trên MatchingPricing và `Checkout__TripServiceUrl` trên Payment. Mặc định Trip dùng cổng `5001`, MatchingPricing dùng `5002` và Payment dùng `5003`.
 
 1. Lấy phương thức đang khả dụng từ `GET /api/payment-methods`. Khi trả khách, gửi `POST /api/trips/{id}/dropoff` kèm `{"paymentMethod":"BANK_TRANSFER"}` hoặc mã phương thức đã chọn. Bỏ body để dùng tiền mặt (`CASH`).
-2. Trip lưu `PAYMENT_PENDING` và lịch xử lý, rồi đối chiếu checkout hiện có trước khi yêu cầu Payment tạo giao dịch bằng cước đã lưu. Nếu nhận `503`, tra cứu `GET /api/trips/{id}/payment-retry` để lấy tiến độ, `paymentId` và `checkoutUrl` khi sẵn sàng.
+2. Trip lưu `PAYMENT_PENDING` và sự kiện `trip.payment-requested` cùng lúc. `dropoff` trả `202 Accepted` với header `Location` khi đang chờ Payment. Gọi `GET /api/trips/{id}/payment-retry` để lấy `paymentId` và `checkoutUrl` khi Payment xử lý sự kiện xong.
 3. Với **tiền mặt**, sau khi đã thu tiền, dùng token vai trò `operator` gọi `POST /api/payments/{paymentId}/confirm-cash` qua Gateway.
 4. Với **QR ngân hàng**, **Thẻ quốc tế** hoặc **QR NAPAS**, gửi `GET` tới `checkoutUrl` kèm `Authorization: Bearer <access_token>`. Khi thử thủ công, dùng request **Xem form checkout SePay** trong Postman, lưu response thành tệp HTML và mở bằng trình duyệt để gửi form tới SePay Sandbox.
 5. SePay chuyển trình duyệt về `/api/payments/checkout-return`. Kiểm tra kết quả bằng `GET /api/payments/{id}` kèm Bearer. Payment ghi nhận thành công khi nhận IPN `ORDER_PAID` hợp lệ và đối chiếu đúng mã hóa đơn, phương thức, số tiền và tiền tệ. Response trả `invoiceNumber`, `providerOrderId`, `providerTransactionId` và `providerTransactionRecordId`. Tra cứu `GET /api/trips/{id}` để đối chiếu `paymentId` và cước chuyến. Nếu Payment còn `Pending`, tra cứu lại sau khi IPN được gửi tới.
@@ -225,11 +225,10 @@ Với database đã có dữ liệu, áp dụng `TrackActiveDriverTrip` trên Ma
 
 ### Retry Payment–Trip
 
-- Trip dùng cùng khóa cho cả lần thử đầu và các lần xử lý lại của một ý định thu. Worker dùng giao dịch đang chờ hoặc đã thu nếu chuyến, phương thức và số tiền khớp.
-- Hai dịch vụ mặc định có tối đa 5 lượt mỗi đợt, tính cả lượt đầu. Backoff tăng theo cấp số nhân từ mức 2 giây, giới hạn ở 30 giây, với jitter từ 50% đến 100% của độ trễ từng lượt. Worker quét mỗi 2 giây và mỗi lượt có tối đa 25 giây. Có thể cấu hình riêng từng dịch vụ qua `PaymentRetry__MaxAttempts`, `PaymentRetry__InitialDelaySeconds`, `PaymentRetry__MaxDelaySeconds`, `PaymentRetry__PollIntervalSeconds` và `PaymentRetry__AttemptTimeoutSeconds`.
-- Chủ chuyến và operator tra cứu bước tạo checkout qua `GET /api/trips/{id}/payment-retry`. Operator tra cứu bước đồng bộ thu qua `GET /api/payments/{id}/trip-sync`. Hai API hiển thị số lượt, thời điểm chạy tiếp, kết quả gần nhất và mã lỗi.
-- Lỗi nghiệp vụ chuyển công việc sang `Rejected`. Lỗi tạm thời hết lượt chuyển sang `Exhausted` và chuyến vẫn ở `PAYMENT_PENDING`. Sau khi xử lý nguyên nhân, dùng `POST /api/trips/{id}/retry-payment` hoặc, với quyền operator, `POST /api/payments/{id}/trip-sync/retry` để mở một đợt thử mới cho cùng giao dịch đã lưu.
-- Với database hiện có, áp dụng `PersistCheckoutRetries` trên Trip và `PersistTripPaymentSync` trên Payment theo mục 5. Migration đưa các ý định thu đang chờ và các checkout đã thu cũ vào hàng xử lý.
+- Payment dùng ID của sự kiện làm khóa chống trùng và dùng lại giao dịch đang chờ hoặc đã thu nếu chuyến, phương thức và số tiền khớp.
+- Chủ chuyến và operator tra cứu checkout qua `GET /api/trips/{id}/payment-retry`. Nếu RabbitMQ đưa yêu cầu vào `ridelite.payment.dead`, chuyến vẫn chờ thu. Sau khi xử lý nguyên nhân, gọi `POST /api/trips/{id}/retry-payment` để phát lại cùng sự kiện. Nếu Payment từ chối vì lỗi nghiệp vụ, chuyến chuyển `PAYMENT_FAILED` và API retry tạo yêu cầu mới với phương thức đã lưu.
+- Operator tra cứu công việc đồng bộ thu qua `GET /api/payments/{id}/trip-sync` và mở đợt thử mới qua `POST /api/payments/{id}/trip-sync/retry`. Worker này mặc định có tối đa 5 lượt mỗi đợt và dùng cấu hình `PaymentRetry` của Payment.
+- Với database hiện có, dừng bản Trip cũ và áp dụng `QueueTripPaymentRequests` theo mục 5. Khởi động Payment mới trước Trip mới để Payment nhận được sự kiện checkout. Migration đưa các yêu cầu checkout chưa có kết quả vào outbox với cùng ID lần thử. Database mới từ Compose đã có migration này.
 
 API `cancel` của Payment hỗ trợ hủy giao dịch tiền mặt đang chờ thu. Hóa đơn SePay có thể vẫn thanh toán được tại cổng nên API trả `409` nếu yêu cầu hủy tại RideLite. Gọi lại `checkoutUrl` với Bearer để tiếp tục thanh toán giao dịch đang chờ.
 
@@ -253,12 +252,14 @@ Trong **Cổng thanh toán → Cấu hình → IPN** của Sandbox, chọn kiể
 
 ### Sự kiện RabbitMQ, bồi thường và quan sát
 
-Compose chạy RabbitMQ, OpenTelemetry Collector, Jaeger và Prometheus. Với volume PostgreSQL đã có dữ liệu, áp dụng migration `AddRideEventDelivery` trên cả ba database trước khi khởi động service mới. Các service chạy riêng có thể bật worker bằng `RabbitMq__Host`, `RabbitMq__Username`, `RabbitMq__Password` và dùng `OTEL_EXPORTER_OTLP_ENDPOINT` để xuất telemetry.
+Compose chạy RabbitMQ, OpenTelemetry Collector, Jaeger và Prometheus. Với volume PostgreSQL đã có dữ liệu, áp dụng migration `AddRideEventDelivery` trên cả ba database trước khi khởi động service mới. Khi chạy riêng, cấu hình `RabbitMq__Host`, `RabbitMq__Username` và `RabbitMq__Password` cho Trip và Payment để xử lý checkout. Dùng `OTEL_EXPORTER_OTLP_ENDPOINT` để xuất telemetry.
 
 | Sự kiện | Nơi ghi Outbox | Nơi xử lý |
 | --- | --- | --- |
 | `trip.accepted` | MatchingPricing, cùng cập nhật lời mời | Trip xác nhận tài xế |
 | `trip.ride-completed`, `trip.ride-cancelled` | Trip, cùng cập nhật trạng thái chuyến | MatchingPricing trả tài xế về trạng thái khả dụng nếu vẫn giữ đúng chuyến |
+| `trip.payment-requested` | Trip, cùng cập nhật trả khách hoặc thử lại | Payment mở checkout theo cước và phương thức đã lưu |
+| `payment.checkout-opened`, `payment.checkout-rejected` | Payment, cùng transaction xử lý yêu cầu | Trip lưu kết quả để client tra cứu |
 | `payment.settled` | Payment, cùng trạng thái thu và bút toán | Trip xác nhận thanh toán |
 | `trip.compensation-requested` | Trip, cùng yêu cầu bồi thường | Payment mở hồ sơ hoàn có khóa idempotency theo ID bồi thường |
 | `payment.compensation-refund-opened`, `payment.compensation-refund-settled` | Payment, cùng hồ sơ hoặc bút toán hoàn | Trip lưu ID hồ sơ và tiến độ bồi thường |

@@ -21,7 +21,8 @@ public sealed class CreatePaymentCommandValidator : AbstractValidator<CreatePaym
             .WithState(_ => PaymentErrors.InvalidAmount);
 
         RuleFor(x => x.IdempotencyKey)
-            .Must(k => k == null || k.Trim().Length <= 128)
+            .Must(k => k == null || k.Trim().Length <= 128
+                && !k.Trim().StartsWith(CreatePaymentHandler.TripCheckoutKeyPrefix, StringComparison.OrdinalIgnoreCase))
             .WithState(_ => PaymentErrors.InvalidParameters);
 
     }

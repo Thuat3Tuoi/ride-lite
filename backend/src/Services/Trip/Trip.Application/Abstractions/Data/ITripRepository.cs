@@ -35,7 +35,7 @@ public interface ITripRepository
 
     Task ReloadAsync(TripEntity trip, CancellationToken cancellationToken);
 
-    Task<long[]> GetDueCheckoutIdsAsync(DateTime now, CancellationToken cancellationToken);
+    Task RequeuePaymentRequestAsync(Guid attemptId, CancellationToken cancellationToken);
 
     Task<long[]> GetDueDriverReleaseIdsAsync(DateTime now, CancellationToken cancellationToken);
 

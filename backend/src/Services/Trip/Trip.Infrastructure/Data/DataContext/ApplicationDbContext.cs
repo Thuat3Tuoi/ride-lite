@@ -22,6 +22,14 @@ public sealed class ApplicationDbContext : EventDbContext
     {
         foreach (var entry in ChangeTracker.Entries<TripEntity>())
         {
+            var attempt = entry.Property(trip => trip.PaymentAttemptId);
+            if (attempt.CurrentValue is Guid attemptId && ChangedTo(entry, attempt, attempt.CurrentValue)
+                && entry.Entity is { Status: TripStatus.PAYMENT_PENDING, PaymentMethod: { } method })
+            {
+                yield return OutboxMessage.Create(RideEventNames.TripPaymentRequested, entry.Entity.Id,
+                    new TripPaymentRequested(method, entry.Entity.Cost), attemptId);
+            }
+
             if (entry.Entity.DriverId is not long driverId)
             {
                 continue;

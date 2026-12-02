@@ -9,7 +9,6 @@ using RideLite.Security.ServiceTokens;
 using Trip.Application.Abstractions.Data;
 using Trip.Application.Abstractions.Payment;
 using Trip.Application.Abstractions.Pricing;
-using Trip.Application.Features.Checkout;
 using Trip.Application.Features.DriverRelease;
 using Trip.Infrastructure;
 using Trip.Infrastructure.Services.Payment;
@@ -35,15 +34,6 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddRideLiteTelemetry(builder.Configuration, "ridelite-trip");
 builder.Services.AddRideLiteMessaging<ApplicationDbContext, TripEventHandler>(builder.Configuration, "ridelite.trip");
-var retryOptions = builder.Configuration.GetSection(RetryOptions.SectionName).Get<RetryOptions>() ?? new RetryOptions();
-if (!retryOptions.IsValid())
-{
-    throw new InvalidOperationException("PaymentRetry options are invalid.");
-}
-builder.Services.AddSingleton(retryOptions);
-builder.Services.AddSingleton<RetryExecutor>();
-builder.Services.AddScoped<TripCheckoutCoordinator>();
-builder.Services.AddHostedService<TripCheckoutWorker>();
 
 var driverReleaseOptions = builder.Configuration.GetSection("DriverReleaseRetry").Get<RetryOptions>() ?? new RetryOptions();
 if (!driverReleaseOptions.IsValid())

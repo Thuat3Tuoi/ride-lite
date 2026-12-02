@@ -22,6 +22,7 @@ public sealed record GetTripByIdResult(
     string? CancelledBy,
     string? CancelReason,
     long? PaymentId,
-    string? PricingMethod
+    string? PricingMethod,
+    bool? HasPaymentRequest = null
 );
 

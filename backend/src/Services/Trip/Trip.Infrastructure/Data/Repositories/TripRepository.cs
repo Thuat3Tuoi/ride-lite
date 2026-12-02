@@ -1,6 +1,7 @@
 using BuildingBlocks.SharedKernel.Exceptions;
 using BuildingBlocks.SharedKernel.Retry;
 using Microsoft.EntityFrameworkCore;
+using RideLite.Messaging;
 using Trip.Domain.Entities;
 using Trip.Application.Abstractions.Data;
 using Trip.Domain.Enumerators;
@@ -100,17 +101,17 @@ public sealed class TripRepository : ITripRepository
     public Task ReloadAsync(TripEntity trip, CancellationToken cancellationToken) =>
         _context.Entry(trip).ReloadAsync(cancellationToken);
 
-    public Task<long[]> GetDueCheckoutIdsAsync(DateTime now, CancellationToken cancellationToken) =>
-        _context.Trips
-            .Where(trip => trip.CheckoutRetry != null
-                && trip.CheckoutRetry.NextAttemptAt <= now
-                && (trip.CheckoutRetry.Status == RetryStatus.Pending || trip.CheckoutRetry.Status == RetryStatus.Running)
-                && (trip.Status == TripStatus.PAYMENT_PENDING || trip.Status == TripStatus.PAID || trip.Status == TripStatus.COMPLETED))
-            .OrderBy(trip => trip.CheckoutRetry!.NextAttemptAt)
-            .ThenBy(trip => trip.Id)
-            .Select(trip => trip.Id)
-            .Take(32)
-            .ToArrayAsync(cancellationToken);
+    public async Task RequeuePaymentRequestAsync(Guid attemptId, CancellationToken cancellationToken)
+    {
+        await _context.Outbox
+            .Where(message => message.Id == attemptId && message.Name == RideEventNames.TripPaymentRequested
+                && message.PublishedAt != null
+                && _context.Trips.Any(trip => trip.Id == message.TripId && trip.PaymentAttemptId == attemptId
+                    && trip.Status == TripStatus.PAYMENT_PENDING && trip.CheckoutRetry != null
+                    && trip.CheckoutRetry.Status == RetryStatus.Pending))
+            .ExecuteUpdateAsync(update => update.SetProperty(message => message.PublishedAt, (DateTimeOffset?)null),
+                cancellationToken);
+    }
 
     public Task<long[]> GetDueDriverReleaseIdsAsync(DateTime now, CancellationToken cancellationToken) =>
         _context.Set<TripDriverRelease>()

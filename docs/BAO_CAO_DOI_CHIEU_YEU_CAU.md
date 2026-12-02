@@ -9,6 +9,7 @@
 | §2.2–2.3, §5.2 | Rider có thể yêu cầu báo giá, xác nhận hoặc từ chối. Cước được tính theo công thức trong đề với ba chiến lược giá thường, tăng giá và khuyến mãi. |
 | §2.2, §4, §5.2 | Matching dùng PostGIS tìm tài xế khả dụng gần nhất. Khi tài xế từ chối, hệ thống mời người kế tiếp và dừng khi vượt ngưỡng hoặc hết ứng viên. |
 | §2.2, §4, §5.1 | Trip quản lý các trạng thái nhận chuyến, đến điểm đón, đón khách, trả khách, chờ thanh toán và đã thanh toán. |
+| §2.2 bước 7 | Khi trả khách, Trip lưu yêu cầu thanh toán vào Outbox cùng trạng thái chuyến. Payment nhận sự kiện qua RabbitMQ, mở checkout theo cước đã chốt và phản hồi kết quả để Trip hiển thị. |
 | §4, §5.3 | Payment hỗ trợ thu tiền mặt, thanh toán qua SePay Sandbox, ghi sổ kép và hoàn tiền mặt. Checkout dùng cùng khóa chống trùng khi thử lại, giới hạn số lượt và giữ trạng thái chờ nếu chưa xác định được kết quả. |
 | §6–8 | Backend dùng .NET, EF Core, xUnit và Docker Compose. Mã nguồn tách tính giá khỏi lưu trữ, tiêm phụ thuộc qua interface và áp dụng State cho chuyến đi, Strategy cho giá, Repository cho dữ liệu, Factory cho trạng thái và chiến lược giá. |
 | §7, §9.2 | Phần mở rộng có RabbitMQ, Transactional Outbox, Inbox chống xử lý lặp và hàng đợi lỗi. Saga xử lý bồi thường cho chuyến đã thu khi operator mở yêu cầu. |
@@ -18,7 +19,6 @@
 
 | Mục trong đề | Phần còn thiếu |
 |---|---|
-| §2.2 bước 7 | Khi trả khách, Trip đang gọi Payment qua HTTP để mở giao dịch. Theo kịch bản trong đề, Payment bắt đầu thu từ sự kiện do Trip phát. |
 | §2.2 bước 8, §4 | Thanh toán thành công mới đưa chuyến sang `PAID`. Tài xế phải gọi thêm `complete` để đóng chuyến. |
 | §3.1 | Gateway chưa có API tổng hợp dữ liệu chuyến, tài xế và thanh toán trong một phản hồi. |
 | §6.3–6.4 | Chưa có bộ kiểm thử chung cho hợp đồng giá không âm của mọi Strategy ở các giá trị biên. Interface `ITripRepository` còn gộp cả truy vấn và cập nhật. |

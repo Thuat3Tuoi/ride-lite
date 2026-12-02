@@ -22,7 +22,7 @@ public abstract class RetryJob
 {
     public int Attempts { get; private set; }
     public RetryStatus Status { get; private set; } = RetryStatus.Pending;
-    public DateTime? NextAttemptAt { get; private set; } = DateTime.UnixEpoch;
+    public DateTime? NextAttemptAt { get; protected set; } = DateTime.UnixEpoch;
     public RetryResult? LastResult { get; private set; }
     public int? LastErrorCode { get; private set; }
     public Guid Version { get; private set; } = Guid.NewGuid();
@@ -74,6 +74,16 @@ public abstract class RetryJob
             var delay = ceiling * (0.5 + Random.Shared.NextDouble() * 0.5);
             NextAttemptAt = now.AddSeconds(delay);
         }
+    }
+
+    protected void RecordExternalOutcome(RetryStatus status, RetryResult result, int? errorCode = null)
+    {
+        Attempts++;
+        Status = status;
+        LastResult = result;
+        LastErrorCode = errorCode;
+        NextAttemptAt = null;
+        Version = Guid.NewGuid();
     }
 
     public void Restart(bool clearLastResult = false)

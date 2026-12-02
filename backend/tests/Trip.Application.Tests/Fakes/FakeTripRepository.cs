@@ -8,6 +8,7 @@ public sealed class FakeTripRepository : ITripRepository
 {
     private long _nextId = 1;
     public List<TripEntity> Trips { get; } = [];
+    public List<Guid> RequeuedPaymentAttempts { get; } = [];
     public bool Saved { get; private set; }
 
     public Task<TripEntity?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
@@ -58,8 +59,11 @@ public sealed class FakeTripRepository : ITripRepository
 
     public Task ReloadAsync(TripEntity trip, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public Task<long[]> GetDueCheckoutIdsAsync(DateTime now, CancellationToken cancellationToken) =>
-        Task.FromResult(Trips.Where(trip => trip.CheckoutRetry?.IsDue(now) == true).Select(trip => trip.Id).ToArray());
+    public Task RequeuePaymentRequestAsync(Guid attemptId, CancellationToken cancellationToken)
+    {
+        RequeuedPaymentAttempts.Add(attemptId);
+        return Task.CompletedTask;
+    }
 
     public Task<long[]> GetDueDriverReleaseIdsAsync(DateTime now, CancellationToken cancellationToken) =>
         Task.FromResult(Trips.Where(trip => trip.DriverRelease?.IsDue(now) == true).Select(trip => trip.Id).ToArray());

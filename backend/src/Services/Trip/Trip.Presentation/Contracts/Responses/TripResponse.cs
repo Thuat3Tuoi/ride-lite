@@ -23,6 +23,7 @@ public sealed record TripResponse(
     string? CancelReason = null,
     bool? DispatchPending = null,
     long? PaymentId = null,
-    string? PricingMethod = null
+    string? PricingMethod = null,
+    bool? HasPaymentRequest = null
 );
 

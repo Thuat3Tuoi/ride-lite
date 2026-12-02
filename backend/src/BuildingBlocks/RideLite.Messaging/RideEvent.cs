@@ -9,6 +9,9 @@ public static class RideEventNames
     public const string TripAccepted = "trip.accepted";
     public const string RideCompleted = "trip.ride-completed";
     public const string RideCancelled = "trip.ride-cancelled";
+    public const string TripPaymentRequested = "trip.payment-requested";
+    public const string PaymentCheckoutOpened = "payment.checkout-opened";
+    public const string PaymentCheckoutRejected = "payment.checkout-rejected";
     public const string PaymentSettled = "payment.settled";
     public const string CompensationRequested = "trip.compensation-requested";
     public const string CompensationRefundOpened = "payment.compensation-refund-opened";
@@ -16,6 +19,9 @@ public static class RideEventNames
 }
 
 public sealed record DriverAssigned(long DriverId);
+public sealed record TripPaymentRequested(string PaymentMethod, decimal Amount);
+public sealed record PaymentCheckoutOpened(Guid AttemptId, long PaymentId, bool AwaitingPayment);
+public sealed record PaymentCheckoutRejected(Guid AttemptId, bool Conflict, string Reason);
 public sealed record PaymentSettled(long PaymentId, decimal Amount);
 public sealed record CompensationRequested(Guid CompensationId, long PaymentId, decimal Amount);
 public sealed record CompensationRefund(Guid CompensationId, long PaymentId, long RefundId, decimal Amount)
@@ -44,9 +50,9 @@ public sealed class OutboxMessage
     [JsonIgnore]
     public DateTimeOffset? PublishedAt { get; set; }
 
-    public static OutboxMessage Create<T>(string name, long tripId, T payload) => new()
+    public static OutboxMessage Create<T>(string name, long tripId, T payload, Guid? id = null) => new()
     {
-        Id = Guid.NewGuid(),
+        Id = id ?? Guid.NewGuid(),
         Name = name,
         TripId = tripId,
         Payload = JsonSerializer.Serialize(payload),

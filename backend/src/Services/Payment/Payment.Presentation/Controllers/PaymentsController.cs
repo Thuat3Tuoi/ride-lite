@@ -33,7 +33,7 @@ public sealed class PaymentsController(IPaymentRepository paymentRepository, IHt
     private const string GetPaymentRoute = "get-payment";
     private const string CheckoutReturnRoute = "sepay-checkout-return";
 
-    [Authorize(Roles = RideLiteAccess.Users + "," + RideLiteAccess.TripService)]
+    [Authorize(Roles = RideLiteAccess.Users)]
     [HttpPost]
     [ProducesResponseType(typeof(CreatePaymentResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -200,18 +200,6 @@ public sealed class PaymentsController(IPaymentRepository paymentRepository, IHt
         );
 
         return Ok(response);
-    }
-
-    [Authorize(Roles = RideLiteAccess.TripService)]
-    [HttpGet("/internal/payment-checkouts/{tripId:long}")]
-    public async Task<IActionResult> FindTripCheckout(
-        long tripId, [FromQuery] string idempotencyKey, CancellationToken cancellationToken)
-    {
-        var payment = await paymentRepository.FindTripCheckoutAsync(tripId, idempotencyKey, cancellationToken);
-        return payment is null ? NotFound() : Ok(new
-        {
-            payment.Id, payment.TripId, payment.PaymentMethod, payment.Amount, payment.Status
-        });
     }
 
     [Authorize(Roles = RideLiteAccess.Operator)]

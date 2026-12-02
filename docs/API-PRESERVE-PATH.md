@@ -50,7 +50,7 @@ Trip actions qua Gateway gồm `confirm-quote`, `reject-quote`, `accept-driver`,
 
 Sau `confirm-quote`, lấy đề xuất tự động qua `GET /api/assignments?tripId={id}`. Nếu tạo chuyến với `autoConfirmQuote: true` và gặp gián đoạn lúc gửi đề xuất, phản hồi tạo chuyến có `dispatchPending: true`. Gọi lại `confirm-quote` với ID đã nhận để gửi đề xuất.
 
-`dropoff` nhận body tùy chọn chứa `paymentMethod`, mặc định là `CASH`, và trả `paymentId` cùng `checkoutUrl` cho giao dịch online đang chờ. Trip kiểm tra phương thức được chọn qua `GET /payment-methods` trên Payment Service trước khi ghi nhận trả khách. Nếu phương thức chưa khả dụng, Trip trả `400` (mã `1011`) và giữ chuyến ở `IN_PROGRESS`. Sau lỗi `503`, gửi lại yêu cầu với cùng chuyến và phương thức.
+`dropoff` nhận body tùy chọn chứa `paymentMethod`, mặc định là `CASH`. Trip kiểm tra phương thức được chọn qua `GET /payment-methods`. Nếu danh mục xác nhận phương thức chưa khả dụng, Trip trả `400` (mã `1011`) và giữ chuyến ở `IN_PROGRESS`. Khi chấp nhận trả khách, Trip lưu sự kiện để Payment mở checkout. Phản hồi `202 Accepted` có header `Location` trỏ đến `GET /api/trips/{id}/payment-retry`. Tra cứu ở đó để lấy `paymentId` và `checkoutUrl` khi có kết quả.
 
 Các alias nghiệp vụ cũ `/trip/…`, `/matching/…`, `/api/matching-pricing/…` và `/payment/…` chuyển theo cùng bảng. Cột URL mới mô tả URL công khai qua Gateway. Khi gọi trực tiếp service, dùng URL tương ứng đã bỏ `/api`.
 

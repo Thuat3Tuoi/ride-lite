@@ -31,6 +31,7 @@ public sealed class MarkTripPaidHandler : ICommandHandler<MarkTripPaidCommand, M
             try
             {
                 trip.MarkPaymentSuccessful(command.PaymentId);
+                trip.CheckoutRetry?.RecordCheckout(command.PaymentId, awaitingPayment: false);
             }
             catch (InvalidOperationException)
             {

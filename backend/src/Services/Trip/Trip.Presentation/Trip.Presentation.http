@@ -89,6 +89,9 @@ POST {{baseUrl}}/trips/{{tripId}}/start
 ### 2.9 Drop off rider (PAYMENT_PENDING)
 POST {{baseUrl}}/trips/{{tripId}}/dropoff
 
+### 2.9a Get the checkout created after drop-off
+GET {{baseUrl}}/trips/{{tripId}}/payment-retry
+
 ### 2.10 Complete Trip after confirming payment through Payment Service (PAID)
 POST {{baseUrl}}/trips/{{tripId}}/complete
 

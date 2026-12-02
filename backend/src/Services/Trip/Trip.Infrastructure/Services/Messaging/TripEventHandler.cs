@@ -1,10 +1,13 @@
+using BuildingBlocks.SharedKernel.Retry;
 using Microsoft.EntityFrameworkCore;
 using RideLite.Messaging;
 using Trip.Application.Abstractions.Messaging;
 using Trip.Application.Features.Trip.Commands.AcceptTripDriver;
 using Trip.Application.Features.Trip.Commands.MarkTripPaid;
 using Trip.Domain.Enumerators;
+using Trip.Domain.Errors;
 using Trip.Infrastructure.Data.DataContext;
+using TripEntity = Trip.Domain.Entities.Trip;
 
 namespace Trip.Infrastructure.Services.Messaging;
 
@@ -42,6 +45,21 @@ public sealed class TripEventHandler(
 
                 await markPaid.HandleAsync(new MarkTripPaidCommand(message.TripId, payment.PaymentId), cancellationToken);
                 break;
+            case RideEventNames.PaymentCheckoutOpened:
+                var opened = message.Read<PaymentCheckoutOpened>();
+                var pending = await FindPendingCheckoutAsync(message.TripId, opened.AttemptId, cancellationToken);
+                pending?.CheckoutRetry!.RecordCheckout(opened.PaymentId, opened.AwaitingPayment);
+                break;
+            case RideEventNames.PaymentCheckoutRejected:
+                var rejected = message.Read<PaymentCheckoutRejected>();
+                var failed = await FindPendingCheckoutAsync(message.TripId, rejected.AttemptId, cancellationToken);
+                if (failed is not null)
+                {
+                    failed.MarkPaymentFailed(rejected.Reason);
+                    failed.CheckoutRetry!.RejectCheckout((rejected.Conflict
+                        ? TripErrors.PaymentCheckoutConflict : TripErrors.PaymentCheckoutRejected).Code);
+                }
+                break;
             case RideEventNames.CompensationRefundOpened:
             case RideEventNames.CompensationRefundSettled:
                 var refund = message.Read<CompensationRefund>();
@@ -58,4 +76,10 @@ public sealed class TripEventHandler(
                 throw new InvalidOperationException("Unexpected Trip event.");
         }
     }
+
+    private Task<TripEntity?> FindPendingCheckoutAsync(long tripId, Guid attemptId, CancellationToken cancellationToken) =>
+        db.Trips.Include(trip => trip.CheckoutRetry)
+            .SingleOrDefaultAsync(trip => trip.Id == tripId && trip.PaymentAttemptId == attemptId
+                && trip.Status == TripStatus.PAYMENT_PENDING && trip.CheckoutRetry != null
+                && trip.CheckoutRetry.Status != RetryStatus.Succeeded, cancellationToken);
 }
