@@ -12,18 +12,28 @@ services:
   postgres:
     image: postgis/postgis:17-3.5
     container_name: ridelite-postgres
+    command: ["postgres", "-c", "hba_file=/opt/ridelite/postgres/pg_hba.conf"]
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-01052005}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+      TRIP_DB_PASSWORD: "${TRIP_DB_PASSWORD:?Set TRIP_DB_PASSWORD in .env}"
+      MATCHING_DB_PASSWORD: "${MATCHING_DB_PASSWORD:?Set MATCHING_DB_PASSWORD in .env}"
+      PAYMENT_DB_PASSWORD: "${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD in .env}"
       POSTGRES_DB: ${POSTGRES_DB:-postgres}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - ridelite-pgdata:/var/lib/postgresql/data
-      - ./docker/init-db:/docker-entrypoint-initdb.d:ro
+      - ./docker/init-db/init.sh:/docker-entrypoint-initdb.d/90-ridelite.sh:ro
+      - ./docker/init-db:/opt/ridelite/schema:ro
+      - ./docker/postgres:/opt/ridelite/postgres:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$$POSTGRES_PASSWORD" psql -XAtw -h 127.0.0.1
+          -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "SELECT 1"
       interval: 5s
       timeout: 5s
       retries: 5
@@ -53,7 +63,8 @@ services:
       ServiceIdentity__ClientSecret: "${JWT_TRIP_CLIENT_SECRET:-}"
       Services__MatchingPricingUrl: "http://matching-pricing-service:5002"
       Services__PaymentUrl: "http://payment-service:5003"
-      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_trip;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-01052005}"
+      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_trip;Username=ridelite_trip_app"
+      PGPASSWORD: "${TRIP_DB_PASSWORD:?Set TRIP_DB_PASSWORD in .env}"
     ports:
       - "127.0.0.1:${TRIP_PORT:-5001}:5001"
     depends_on:
@@ -73,7 +84,8 @@ services:
       ASPNETCORE_ENVIRONMENT: "${RIDELITE_ENVIRONMENT:-Development}"
       ServiceIdentity__ClientId: "matching-pricing-service"
       ServiceIdentity__ClientSecret: "${JWT_MATCHING_CLIENT_SECRET:-}"
-      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_matching_pricing;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-01052005}"
+      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_matching_pricing;Username=ridelite_matching_pricing_app"
+      PGPASSWORD: "${MATCHING_DB_PASSWORD:?Set MATCHING_DB_PASSWORD in .env}"
       DriverMatching__TripServiceUrl: "http://trip-service:5001"
     ports:
       - "127.0.0.1:${MATCHING_PORT:-5002}:5002"
@@ -94,7 +106,8 @@ services:
       ASPNETCORE_ENVIRONMENT: "${RIDELITE_ENVIRONMENT:-Development}"
       ServiceIdentity__ClientId: "payment-service"
       ServiceIdentity__ClientSecret: "${JWT_PAYMENT_CLIENT_SECRET:-}"
-      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_payment;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-01052005}"
+      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_payment;Username=ridelite_payment_app"
+      PGPASSWORD: "${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD in .env}"
       Checkout__TripServiceUrl: "http://trip-service:5001"
       Checkout__MerchantId: "${SEPAY_SANDBOX_MERCHANT_ID:-}"
       Checkout__MerchantSecretKey: "${SEPAY_SANDBOX_SECRET_KEY:-}"

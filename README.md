@@ -63,9 +63,9 @@ Hệ thống đã được đóng gói container hóa toàn bộ bằng Dockerfi
 
 ```bash
 # 1. Chuẩn bị biến môi trường
-cp .env.example .env
+python3 scripts/sync-env.py
 
-# Điền mật khẩu quản trị Keycloak và ba client secret trong .env (xem hướng dẫn JWT)
+# Điền mật khẩu PostgreSQL, mật khẩu riêng của ba service và cấu hình Keycloak trong .env
 
 # 2. Khởi chạy toàn bộ hệ thống (PostgreSQL PostGIS, Mailpit, 3 Services, API Gateway)
 docker compose up -d --build
@@ -74,22 +74,22 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Với volume PostgreSQL đã có dữ liệu, áp dụng migration của ba dịch vụ ở mục 5, bước 3 trước khi chạy phiên bản mới. Khi chạy từ máy host, đặt `ConnectionStrings__Database` tới database tương ứng qua cổng PostgreSQL đã ánh xạ trong Compose.
+Compose chỉ mở cổng PostgreSQL trên loopback. Volume mới tự cấp ba tài khoản runtime. Với volume đã có dữ liệu, cài quyền cho các tài khoản trước khi khởi động lại các service. [Nâng cấp volume PostgreSQL](docs/HUONG_DAN_CAI_DAT.md#nâng-cấp-volume-postgresql)
 
 ---
 
 ## 5. Hướng dẫn cài đặt thủ công (Không dùng Docker)
 
 ### Bước 1: Khởi động PostgreSQL và tạo 3 Cơ sở dữ liệu
-Đảm bảo PostgreSQL đang chạy ở cổng `5432`. Tạo 3 database cho các dịch vụ (mật khẩu mặc định trong code: `01052005`):
+Đăng nhập PostgreSQL bằng tài khoản quản trị rồi tạo ba database.
+
 ```sql
 CREATE DATABASE ridelite_trip;
 CREATE DATABASE ridelite_matching_pricing;
 CREATE DATABASE ridelite_payment;
 ```
-Kết nối vào `ridelite_matching_pricing` và chạy `CREATE EXTENSION IF NOT EXISTS postgis;` trước khi áp dụng migration.
 
-*(Nếu dùng mật khẩu khác, hãy cập nhật lại `ConnectionStrings:Database` trong `appsettings.json` của từng service).*
+Kết nối vào `ridelite_matching_pricing` và chạy `CREATE EXTENSION IF NOT EXISTS postgis;` trước khi áp dụng migration. Bổ sung các dòng cho ba tài khoản runtime vào đầu tệp `pg_hba.conf` của máy và nạp lại cấu hình. [Cấu hình database cục bộ](docs/HUONG_DAN_CAI_DAT.md#cấu-hình-tài-khoản-database) · [Mẫu quy tắc pg_hba.conf](docker/postgres/pg_hba.conf)
 
 ### Bước 2: Khôi phục công cụ và gói phụ thuộc
 Chuyển vào thư mục `backend/`:
@@ -100,17 +100,22 @@ dotnet restore RideLite.slnx
 ```
 
 ### Bước 3: Áp dụng Migration vào Cơ sở dữ liệu
-Chạy migration cho cả 3 microservice từ thư mục `backend/`:
+Từ thư mục `backend/`, nạp mật khẩu quản trị vào `PGPASSWORD` rồi chạy migration cho ba service. Đặt `PGPORT` theo cổng PostgreSQL trên máy host.
 ```bash
 # 1. Trip Service
+ConnectionStrings__Database="Host=127.0.0.1;Port=${PGPORT:-5432};Database=ridelite_trip;Username=${POSTGRES_USER:-postgres}" \
 dotnet ef database update --project src/Services/Trip/Trip.Infrastructure/Trip.Infrastructure.csproj --startup-project src/Services/Trip/Trip.Presentation/Trip.Presentation.csproj
 
 # 2. Matching & Pricing Service
+ConnectionStrings__Database="Host=127.0.0.1;Port=${PGPORT:-5432};Database=ridelite_matching_pricing;Username=${POSTGRES_USER:-postgres}" \
 dotnet ef database update --project src/Services/MatchingPricing/MatchingPricing.Infrastructure/MatchingPricing.Infrastructure.csproj --startup-project src/Services/MatchingPricing/MatchingPricing.Presentation/MatchingPricing.Presentation.csproj
 
 # 3. Payment Service
+ConnectionStrings__Database="Host=127.0.0.1;Port=${PGPORT:-5432};Database=ridelite_payment;Username=${POSTGRES_USER:-postgres}" \
 dotnet ef database update --project src/Services/Payment/Payment.Infrastructure/Payment.Infrastructure.csproj --startup-project src/Services/Payment/Payment.Presentation/Payment.Presentation.csproj
 ```
+
+Sau migration, nạp ba mật khẩu runtime và chạy `PGHOST=127.0.0.1 bash ../docker/postgres/configure-roles.sh` bằng tài khoản quản trị. [Cách cấp quyền và bảng ánh xạ tài khoản](docs/HUONG_DAN_CAI_DAT.md#cấu-hình-tài-khoản-database)
 
 ### Bước 4: Biên dịch mã nguồn
 ```bash
@@ -121,16 +126,22 @@ dotnet build RideLite.slnx --no-restore
 
 ## 6. Khởi chạy thủ công từng dịch vụ (Terminal riêng lẻ)
 
-Mở **4 terminal riêng biệt** tại thư mục `backend/` và khởi chạy các dịch vụ:
+Mở **4 terminal riêng biệt** tại thư mục `backend/`. Trong mỗi terminal service, nạp mật khẩu của tài khoản runtime từ cấu hình riêng và đặt `ConnectionStrings__Database` cùng `PGPASSWORD`. [Bảng tài khoản runtime](docs/HUONG_DAN_CAI_DAT.md#cấu-hình-tài-khoản-database)
 
 ```bash
 # Terminal 1: Trip Service
+export ConnectionStrings__Database="Host=127.0.0.1;Port=${PGPORT:-5432};Database=ridelite_trip;Username=ridelite_trip_app"
+export PGPASSWORD="$TRIP_DB_PASSWORD"
 dotnet run --project src/Services/Trip/Trip.Presentation/Trip.Presentation.csproj --launch-profile http
 
 # Terminal 2: MatchingPricing Service
+export ConnectionStrings__Database="Host=127.0.0.1;Port=${PGPORT:-5432};Database=ridelite_matching_pricing;Username=ridelite_matching_pricing_app"
+export PGPASSWORD="$MATCHING_DB_PASSWORD"
 dotnet run --project src/Services/MatchingPricing/MatchingPricing.Presentation/MatchingPricing.Presentation.csproj --launch-profile http
 
 # Terminal 3: Payment Service
+export ConnectionStrings__Database="Host=127.0.0.1;Port=${PGPORT:-5432};Database=ridelite_payment;Username=ridelite_payment_app"
+export PGPASSWORD="$PAYMENT_DB_PASSWORD"
 dotnet run --project src/Services/Payment/Payment.Presentation/Payment.Presentation.csproj --launch-profile http
 
 # Terminal 4: ApiGateway

@@ -74,9 +74,8 @@ public sealed class SmtpEmailSender : IEmailSender
         catch (Exception ex)
         {
             _logger.LogError(
-                ex,
-                "Cannot send welcome email to {Email}",
-                email
+                "Welcome email delivery failed. Error type {FailureType}.",
+                ex.GetType().Name
             );
 
             return false;

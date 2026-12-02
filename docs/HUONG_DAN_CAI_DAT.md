@@ -67,9 +67,11 @@ Cách nhanh nhất để chạy toàn bộ hệ thống (PostgreSQL PostGIS, Mai
 ### Bước 1: Chuẩn bị tệp cấu hình môi trường
 Tại thư mục gốc `ride-lite/`:
 ```bash
-cp .env.example .env
+python3 scripts/sync-env.py
 ```
-*(Tệp `.env` cho phép tùy chỉnh cổng PostgreSQL, mật khẩu, và cổng của từng microservice nếu cần).*
+Điền `POSTGRES_PASSWORD`, `TRIP_DB_PASSWORD`, `MATCHING_DB_PASSWORD` và `PAYMENT_DB_PASSWORD` trong `.env`. Mỗi tài khoản dùng một mật khẩu riêng. Cổng PostgreSQL ánh xạ từ Compose chỉ lắng nghe trên `127.0.0.1`.
+
+Chạy lại `python3 scripts/sync-env.py` khi mẫu có thêm biến. Script bổ sung khóa thiếu từ `.env.example` và giữ nguyên các giá trị, nhận xét cùng khóa riêng đang có trong `.env`.
 
 Điền mật khẩu quản trị Keycloak và ba client secret trong `.env` trước lần khởi động đầu tiên. [Cấu hình JWT cho API Gateway](#cấu-hình-jwt-cho-api-gateway)
 
@@ -110,6 +112,20 @@ docker compose down -v
 ```
 
 ---
+
+### Nâng cấp volume PostgreSQL
+
+Điền ba mật khẩu runtime mới trong `.env` và dùng mật khẩu quản trị đang có hiệu lực trên volume để khởi động PostgreSQL. Với volume từng dùng mật khẩu quản trị mặc định cũ, đăng nhập bằng tài khoản quản trị, đổi mật khẩu bằng lệnh `\password` trong `psql`, cập nhật `.env` rồi tạo lại container PostgreSQL. Dừng các service trong lúc áp dụng migration và cấp quyền.
+
+```bash
+docker compose stop trip-service matching-pricing-service payment-service
+docker compose up -d --wait postgres
+# Áp dụng migration tương ứng với phiên bản đang triển khai nếu schema còn thiếu.
+docker compose exec -T postgres bash /opt/ridelite/postgres/configure-roles.sh
+docker compose up -d --build
+```
+
+Khi đổi mật khẩu runtime, cập nhật biến tương ứng trong `.env`, chạy lại `docker compose up -d --wait postgres` và script cấp quyền, rồi tạo lại container service dùng mật khẩu mới.
 
 ## 4. Cài đặt và cấu hình Cơ sở dữ liệu thủ công (PostgreSQL Local)
 
@@ -156,23 +172,19 @@ psql -U postgres -h localhost -c "CREATE DATABASE ridelite_matching_pricing;"
 psql -U postgres -h localhost -c "CREATE DATABASE ridelite_payment;"
 ```
 
-### Bước 3: Cấu hình tài khoản & mật khẩu kết nối
-Mặc định chuỗi kết nối trong các tệp `appsettings.json` đang để là:
-```
-Host=localhost;Port=5432;Database=<ten_db>;Username=postgres;Password=01052005
-```
+### Cấu hình tài khoản database
 
-> [!TIP]
-> Nếu tài khoản `postgres` trên máy bạn có mật khẩu khác `01052005`:
-> 1. Mở tệp `appsettings.json` tại thư mục của từng dịch vụ:
->    - `src/Services/Trip/Trip.Presentation/appsettings.json`
->    - `src/Services/MatchingPricing/MatchingPricing.Presentation/appsettings.json`
->    - `src/Services/Payment/Payment.Presentation/appsettings.json`
-> 2. Thay đổi giá trị `Password` trong mục `ConnectionStrings:Database` cho phù hợp với máy của bạn.
-> 3. Hoặc đặt mật khẩu `postgres` trên máy thành `01052005`:
->    ```sql
->    ALTER USER postgres PASSWORD '01052005';
->    ```
+| Service | Database | Tài khoản runtime | Biến cấp mật khẩu |
+| --- | --- | --- | --- |
+| Trip | `ridelite_trip` | `ridelite_trip_app` | `TRIP_DB_PASSWORD` |
+| MatchingPricing | `ridelite_matching_pricing` | `ridelite_matching_pricing_app` | `MATCHING_DB_PASSWORD` |
+| Payment | `ridelite_payment` | `ridelite_payment_app` | `PAYMENT_DB_PASSWORD` |
+
+Tài khoản quản trị chịu trách nhiệm tạo database và áp dụng migration. Sau migration, đặt các biến mật khẩu runtime, thông số `PGHOST`/`PGPORT` và thông tin đăng nhập quản trị. Từ thư mục gốc repo, chạy `bash docker/postgres/configure-roles.sh` để cấp quyền truy cập, thao tác bảng nghiệp vụ và dùng sequence. Các quyền mặc định áp dụng cho bảng và sequence do cùng tài khoản quản trị tạo sau này.
+
+Với PostgreSQL ngoài Compose, thêm nhóm dòng `local` và `host` dành riêng cho các role `ridelite_*_app` vào đầu `pg_hba.conf`. Sau đó dùng `SELECT pg_reload_conf();` để nạp lại. Ba tài khoản runtime chỉ được kết nối vào database tương ứng. [Mẫu quy tắc PostgreSQL](../docker/postgres/pg_hba.conf) · [Cách PostgreSQL chọn quy tắc xác thực](https://www.postgresql.org/docs/17/auth-pg-hba-conf.html)
+
+Khi chạy trực tiếp service .NET, đặt `ConnectionStrings__Database` theo database và tài khoản runtime, rồi cấp mật khẩu qua `PGPASSWORD`. [Lệnh khởi động từng service](../README.md#6-khởi-chạy-thủ-công-từng-dịch-vụ-terminal-riêng-lẻ) · [Cấu hình kết nối Npgsql](https://www.npgsql.org/doc/connection-string-parameters.html)
 
 ---
 
@@ -200,7 +212,7 @@ dotnet restore RideLite.slnx
 ```
 
 ### Bước 4: Áp dụng Migration vào Cơ sở dữ liệu
-Chạy các lệnh sau tại thư mục `backend/` để khởi tạo cấu trúc bảng trong PostgreSQL:
+Trước mỗi lệnh, dùng `ConnectionStrings__Database` trỏ vào database tương ứng với tài khoản quản trị và nạp mật khẩu vào `PGPASSWORD`. Chạy từ thư mục `backend/`. [Ví dụ lệnh migration theo từng database](../README.md#bước-3-áp-dụng-migration-vào-cơ-sở-dữ-liệu)
 
 1. **Trip Service Migration**:
    ```bash
@@ -396,7 +408,7 @@ Nếu một trong các cổng `5000`, `5001`, `5002`, `5003` bị chiếm dụng
 | Hiện tượng lỗi | Nguyên nhân | Cách khắc phục |
 | :--- | :--- | :--- |
 | **`Cannot connect to 127.0.0.1:5432` / `Connection refused`** | PostgreSQL service chưa được bật. | Khởi động PostgreSQL service bằng `sudo systemctl start postgresql` (Linux) hoặc qua `Services` (Windows). |
-| **`password authentication failed for user "postgres"`** | Mật khẩu tài khoản PostgreSQL trên máy bạn khác với mật khẩu cấu hình (`01052005`). | Cập nhật lại mật khẩu trong `ConnectionStrings:Database` tại `appsettings.json` của 3 dịch vụ hoặc đổi mật khẩu user `postgres` thành `01052005`. |
+| **`password authentication failed`** | Xác thực PostgreSQL thất bại. | Kiểm tra tài khoản và `PGPASSWORD` của service. Với volume đã có, xác nhận đã chạy script cấp quyền và tạo lại container với secret mới. |
 | **`database "ridelite_trip" does not exist`** | Chưa tạo database trước khi chạy migration hoặc chạy app. | Chạy lệnh `CREATE DATABASE ridelite_trip;` (tương tự với `ridelite_matching_pricing` và `ridelite_payment`) qua psql hoặc pgAdmin. |
 | **`Cannot find SDK 10.0.401`** | Máy chưa cài .NET 10 SDK hoặc phiên bản cũ hơn 10.0.401. | Tải và cài đặt .NET SDK 10 mới nhất từ trang chủ Microsoft (.NET 10). |
 | **`Address already in use`** | Cổng mạng (`5000` - `5003`) đang bị chiếm bởi tiến trình khác. | Tìm và tắt tiến trình đang chạy (dùng `lsof -i :<port>` hoặc `netstat`), hoặc dùng tham số `--urls` để đổi cổng. |
