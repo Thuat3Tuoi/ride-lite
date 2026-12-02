@@ -185,7 +185,7 @@ Khi chạy trực tiếp với cổng khác mặc định, đặt `Services__Mat
 2. Trip lưu `PAYMENT_PENDING` và lịch xử lý, rồi đối chiếu checkout hiện có trước khi yêu cầu Payment tạo giao dịch bằng cước đã lưu. Nếu nhận `503`, tra cứu `GET /api/trips/{id}/payment-retry` để lấy tiến độ, `paymentId` và `checkoutUrl` khi sẵn sàng.
 3. Với **tiền mặt**, sau khi đã thu tiền, dùng token vai trò `operator` gọi `POST /api/payments/{paymentId}/confirm-cash` qua Gateway.
 4. Với **QR ngân hàng**, **Thẻ quốc tế** hoặc **QR NAPAS**, gửi `GET` tới `checkoutUrl` kèm `Authorization: Bearer <access_token>`. Khi thử thủ công, dùng request **Xem form checkout SePay** trong Postman, lưu response thành tệp HTML và mở bằng trình duyệt để gửi form tới SePay Sandbox.
-5. SePay chuyển trình duyệt về `/api/payments/checkout-return`. Kiểm tra kết quả bằng `GET /api/payments/{id}` kèm Bearer. Payment Service ghi nhận thành công khi nhận IPN `ORDER_PAID` hợp lệ và đối chiếu đúng mã hóa đơn, phương thức, số tiền và tiền tệ. Nếu trạng thái còn `Pending`, gửi lại yêu cầu tra cứu sau khi IPN được gửi tới.
+5. SePay chuyển trình duyệt về `/api/payments/checkout-return`. Kiểm tra kết quả bằng `GET /api/payments/{id}` kèm Bearer. Payment ghi nhận thành công khi nhận IPN `ORDER_PAID` hợp lệ và đối chiếu đúng mã hóa đơn, phương thức, số tiền và tiền tệ. Response trả `invoiceNumber`, `providerOrderId`, `providerTransactionId` và `providerTransactionRecordId`. Tra cứu `GET /api/trips/{id}` để đối chiếu `paymentId` và cước chuyến. Nếu Payment còn `Pending`, tra cứu lại sau khi IPN được gửi tới.
 6. Khi xác nhận thành công, Payment ghi bút toán và lưu công việc đồng bộ `mark-paid` trong cùng transaction. Xác nhận thu vẫn trả thành công nếu Trip đang gián đoạn. Chỉ khi Trip có trạng thái `PAID` cùng ID thanh toán hợp lệ, client mới gọi `POST /api/trips/{id}/complete` để kết thúc chuyến.
 
 ### Tài xế nhận cuốc tiếp theo
@@ -208,7 +208,15 @@ API `cancel` của Payment hỗ trợ hủy giao dịch tiền mặt đang chờ
 
 Chuyến cũ đã ở `PAYMENT_PENDING` trước migration có thể tiếp tục qua `POST /api/payments` với `tripId`, `paymentMethod` và `amount` bằng cước chuyến.
 
-API hoàn tiền yêu cầu giao dịch gốc ở `Succeeded` và số tiền còn đủ sau khi trừ các khoản hoàn đang chờ, đang xử lý hoặc đã thành công. Khi xác nhận thu hoặc gọi `POST /api/refunds/{id}/complete` với mã biên nhận hoàn, Payment lưu trạng thái và bút toán trong cùng một transaction. Bút toán hoàn dùng số tiền của hồ sơ hoàn và đảo cặp tài khoản của bút toán thu gốc. Việc chuyển tiền hoàn qua SePay vẫn do bên vận hành thực hiện.
+### Xác nhận hoàn tiền
+
+Operator tạo hồ sơ qua `POST /api/refunds` và chuyển sang `Processing` qua `POST /api/refunds/{id}/process`. Payment kiểm tra giao dịch gốc ở `Succeeded` và trừ các khoản hoàn đang chờ, đang xử lý hoặc đã thành công khỏi số dư có thể hoàn.
+
+- **Tiền mặt**. Sau khi giao lại tiền, operator gọi `POST /api/refunds/{id}/complete` với mã biên nhận trong trường `providerRefundId`. Payment lưu mã, danh tính operator và nguồn `OperatorCashReceipt`.
+- **Thẻ SePay Sandbox**. Operator thực hiện void toàn bộ giao dịch đã thu trước khi quyết toán qua SePay, rồi gọi `POST /api/refunds/{id}/confirm-sepay-void`. Payment tra cứu SePay, đối chiếu đơn, giao dịch gốc, mã giao dịch đảo và số tiền. Khi có giao dịch đảo được duyệt, Payment lưu mã trả về và nguồn `SePayCardVoid`. Nếu SePay chưa xác nhận, API trả `409` và giữ hồ sơ ở `Processing`. [API void thẻ SePay](https://developer.sepay.vn/vi/cong-thanh-toan/API/giao-dich/huy-giao-dich) · [API chi tiết đơn](https://developer.sepay.vn/vi/cong-thanh-toan/API/don-hang/chi-tiet-don-hang)
+- **VietQR, NAPAS và thẻ sau quyết toán**. Hồ sơ online chờ đối soát theo quy trình của nhà cung cấp. Endpoint xác nhận tiền mặt trả `409` khi được gọi cho một hồ sơ online.
+
+Khi xác nhận thành công, Payment lưu trạng thái và bút toán trong cùng một transaction. Bút toán hoàn đảo cặp tài khoản của bút toán thu gốc theo số tiền đã hoàn. Với database có sẵn, áp dụng migration `RecordSePayReconciliation` theo mục 5.
 
 Tra cứu bằng `GET /api/payment-ledger-entries?paymentId={id}` hoặc `GET /api/refund-ledger-entries?refundId={id}`. Hai API POST sổ cái cũ trả `200` cùng bút toán đã ghi nếu số tiền, tài khoản và tham chiếu khớp. Nếu chưa có bút toán, API trả `404`. Nếu thông tin khác với bút toán đã ghi, API trả `409`.
 

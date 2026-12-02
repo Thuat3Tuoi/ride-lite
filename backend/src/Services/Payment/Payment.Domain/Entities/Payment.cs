@@ -9,6 +9,8 @@ public sealed class Payment
     public string PaymentMethod { get; private set; } = null!;
     public string? ProviderCode { get; private set; }
     public string? ProviderTransactionId { get; private set; }
+    public string? ProviderOrderId { get; private set; }
+    public string? ProviderTransactionRecordId { get; private set; }
     public string? GatewayToken { get; private set; }
     public bool IsTripCheckout { get; private set; }
     public string? InvoiceNumber { get; private set; }
@@ -73,6 +75,12 @@ public sealed class Payment
     {
         IsTripCheckout = true;
         InvoiceNumber = invoiceNumber;
+    }
+
+    public void RecordSePayReferences(string? orderId, string? transactionRecordId)
+    {
+        ProviderOrderId = orderId;
+        ProviderTransactionRecordId = transactionRecordId;
     }
 
     public void MarkSucceeded(

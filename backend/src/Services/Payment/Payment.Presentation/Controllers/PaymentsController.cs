@@ -155,7 +155,10 @@ public sealed class PaymentsController(IPaymentRepository paymentRepository, IHt
             result.Status,
             result.PaidAt,
             result.CreatedAt,
-            result.UpdatedAt
+            result.UpdatedAt,
+            result.InvoiceNumber,
+            result.ProviderOrderId,
+            result.ProviderTransactionRecordId
         );
 
         return Ok(response);
@@ -190,7 +193,10 @@ public sealed class PaymentsController(IPaymentRepository paymentRepository, IHt
             result.Status,
             result.PaidAt,
             result.CreatedAt,
-            result.UpdatedAt
+            result.UpdatedAt,
+            result.InvoiceNumber,
+            result.ProviderOrderId,
+            result.ProviderTransactionRecordId
         );
 
         return Ok(response);

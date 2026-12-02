@@ -122,7 +122,15 @@ namespace Payment.Infrastructure.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<string>("ProviderOrderId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<string>("ProviderTransactionId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("ProviderTransactionRecordId")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
@@ -163,6 +171,9 @@ namespace Payment.Infrastructure.Data.Migrations
                     b.HasIndex("InvoiceNumber")
                         .IsUnique();
 
+                    b.HasIndex("ProviderTransactionRecordId")
+                        .IsUnique();
+
                     b.HasIndex("TransferCode")
                         .IsUnique()
                         .HasFilter("\"TransferCode\" IS NOT NULL");
@@ -196,6 +207,13 @@ namespace Payment.Infrastructure.Data.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<string>("ConfirmationSource")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ConfirmedBy")
+                        .HasColumnType("text");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -206,6 +224,10 @@ namespace Payment.Infrastructure.Data.Migrations
 
                     b.Property<long>("PaymentId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("ProviderConfirmationStatus")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("ProviderRefundId")
                         .HasMaxLength(128)

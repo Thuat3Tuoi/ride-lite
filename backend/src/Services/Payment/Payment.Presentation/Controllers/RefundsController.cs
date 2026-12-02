@@ -1,9 +1,11 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using RideLite.Security.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Payment.Application.Abstractions.Messaging;
 using Payment.Application.Features.Refund.Commands.CompleteRefund;
+using Payment.Application.Features.Refund.Commands.ConfirmSePayVoid;
 using Payment.Application.Features.Refund.Commands.CreateRefund;
 using Payment.Application.Features.Refund.Commands.ProcessRefund;
 using Payment.Application.Features.Refund.Queries.GetRefundById;
@@ -71,7 +73,10 @@ public sealed class RefundsController : ControllerBase
             result.IdempotencyKey,
             result.RefundedAt,
             result.CreatedAt,
-            result.UpdatedAt
+            result.UpdatedAt,
+            result.ConfirmationSource,
+            result.ConfirmedBy,
+            result.ProviderConfirmationStatus
         );
 
         return Ok(response);
@@ -97,7 +102,10 @@ public sealed class RefundsController : ControllerBase
                 r.Status,
                 r.IdempotencyKey,
                 r.RefundedAt,
-                r.CreatedAt))
+                r.CreatedAt,
+                ConfirmationSource: r.ConfirmationSource,
+                ConfirmedBy: r.ConfirmedBy,
+                ProviderConfirmationStatus: r.ProviderConfirmationStatus))
             .ToList();
 
         return Ok(response);
@@ -136,17 +144,26 @@ public sealed class RefundsController : ControllerBase
         [FromServices] ICommandHandler<CompleteRefundCommand, CompleteRefundResult> handler,
         CancellationToken cancellationToken)
     {
-        var command = new CompleteRefundCommand(id, request.ProviderRefundId);
+        var command = new CompleteRefundCommand(id, request.ProviderRefundId, User.FindFirstValue("sub"));
         var result = await handler.HandleAsync(command, cancellationToken);
-
-        var response = new CompleteRefundResponse(
-            result.RefundId,
-            result.Status,
-            result.ProviderRefundId,
-            result.RefundedAt,
-            result.UpdatedAt
-        );
-
-        return Ok(response);
+        return Ok(ToCompletionResponse(result));
     }
+
+    [HttpPost("{id:long:min(1)}/confirm-sepay-void")]
+    [ProducesResponseType(typeof(CompleteRefundResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<CompleteRefundResponse>> ConfirmSePayVoid(
+        long id,
+        [FromServices] ICommandHandler<ConfirmSePayVoidCommand, CompleteRefundResult> handler,
+        CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(new ConfirmSePayVoidCommand(id, User.FindFirstValue("sub")), cancellationToken);
+        return Ok(ToCompletionResponse(result));
+    }
+
+    private static CompleteRefundResponse ToCompletionResponse(CompleteRefundResult result) => new(
+        result.RefundId, result.Status, result.ProviderRefundId, result.RefundedAt, result.UpdatedAt,
+        result.ConfirmationSource, result.ConfirmedBy, result.ProviderConfirmationStatus);
 }

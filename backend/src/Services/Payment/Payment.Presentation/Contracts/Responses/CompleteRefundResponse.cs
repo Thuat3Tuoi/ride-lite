@@ -5,6 +5,9 @@ public sealed record CompleteRefundResponse(
     string Status,
     string ProviderRefundId,
     DateTimeOffset? RefundedAt,
-    DateTimeOffset UpdatedAt
+    DateTimeOffset UpdatedAt,
+    string? ConfirmationSource,
+    string? ConfirmedBy,
+    string? ProviderConfirmationStatus
 );
 

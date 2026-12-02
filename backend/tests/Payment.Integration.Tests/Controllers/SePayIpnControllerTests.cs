@@ -21,13 +21,13 @@ namespace Payment.Integration.Tests.Controllers;
 public sealed class SePayIpnControllerTests
 {
     [Theory]
-    [InlineData("BANK_TRANSFER")]
-    [InlineData("CARD")]
-    [InlineData("NAPAS_BANK_TRANSFER")]
-    public async Task Receive_ValidatesSelectedMethodAndRecordsPaymentOnce(string paymentMethod)
+    [InlineData("BANK_TRANSFER", "sandbox-transaction-id")]
+    [InlineData("CARD", null)]
+    [InlineData("NAPAS_BANK_TRANSFER", "sandbox-transaction-id")]
+    public async Task Receive_ValidatesSelectedMethodAndRecordsPaymentOnce(string paymentMethod, string? transactionId)
     {
         const string ipnKey = "sepay-ipn-test-key";
-        const string transactionId = "sandbox-transaction-id";
+        const string recordId = "sandbox-transaction-record";
         var tripClient = new FakeTripClient();
         using var factory = new PaymentApiFactory();
         using var app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -92,7 +92,9 @@ public sealed class SePayIpnControllerTests
         Assert.Equal(HttpStatusCode.OK, tripUnavailable.StatusCode);
         await db.Entry(payment).ReloadAsync();
         Assert.Equal(PaymentStatus.Succeeded, payment.Status);
-        Assert.Equal(transactionId, payment.ProviderTransactionId);
+        Assert.Equal(transactionId ?? recordId, payment.ProviderTransactionId);
+        Assert.Equal("sandbox-order-id", payment.ProviderOrderId);
+        Assert.Equal(recordId, payment.ProviderTransactionRecordId);
         var paidAt = payment.PaidAt;
         var sync = await db.TripPaymentSyncs.AsNoTracking().SingleAsync();
         Assert.Equal(RetryStatus.Pending, sync.Status);
@@ -107,14 +109,17 @@ public sealed class SePayIpnControllerTests
 
         using var duplicate = await SendAsync(client, ipnKey, invoice, transactionId, "20000", paymentMethod);
         Assert.Equal(HttpStatusCode.OK, duplicate.StatusCode);
+        using var changedOrder = await SendAsync(client, ipnKey, invoice, transactionId, "20000", paymentMethod, "different-order");
+        Assert.Equal(HttpStatusCode.Conflict, changedOrder.StatusCode);
         await db.Entry(payment).ReloadAsync();
         Assert.Equal(paidAt, payment.PaidAt);
         Assert.Equal(2, tripClient.Calls);
         Assert.Equal(1, await db.LedgerEntries.CountAsync());
     }
 
-    private static async Task<HttpResponseMessage> SendAsync(
-        HttpClient client, string key, string invoice, string transactionId, string amount, string paymentMethod)
+    internal static async Task<HttpResponseMessage> SendAsync(
+        HttpClient client, string key, string invoice, string? transactionId, string amount, string paymentMethod,
+        string orderId = "sandbox-order-id", string orderAmount = "20000.00")
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/payment-notifications/sepay")
         {
@@ -123,13 +128,15 @@ public sealed class SePayIpnControllerTests
                 notification_type = "ORDER_PAID",
                 order = new
                 {
+                    order_id = orderId,
                     order_status = "CAPTURED",
                     order_currency = "VND",
                     order_invoice_number = invoice,
-                    order_amount = "20000.00"
+                    order_amount = orderAmount
                 },
                 transaction = new
                 {
+                    id = "sandbox-transaction-record",
                     transaction_id = transactionId,
                     payment_method = paymentMethod,
                     transaction_type = "PAYMENT",

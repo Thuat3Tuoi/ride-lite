@@ -28,6 +28,9 @@ public sealed class PaymentConfiguration : IEntityTypeConfiguration<PaymentEntit
             .HasMaxLength(128)
             .IsRequired(false);
 
+        builder.Property(p => p.ProviderOrderId).HasMaxLength(128);
+        builder.Property(p => p.ProviderTransactionRecordId).HasMaxLength(128);
+
         builder.Property(p => p.GatewayToken)
             .HasMaxLength(255)
             .IsRequired(false);
@@ -73,6 +76,7 @@ public sealed class PaymentConfiguration : IEntityTypeConfiguration<PaymentEntit
             .HasFilter("\"TransferCode\" IS NOT NULL");
 
         builder.HasIndex(p => p.InvoiceNumber).IsUnique();
+        builder.HasIndex(p => p.ProviderTransactionRecordId).IsUnique();
 
         builder.HasIndex(p => p.ProviderTransactionId, "IX_payments_SePayTransactionId")
             .IsUnique()

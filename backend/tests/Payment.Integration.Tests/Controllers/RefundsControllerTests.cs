@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Payment.Application.Features.Checkout;
 using Payment.Domain.Enumerators;
 using Payment.Infrastructure.Data.DataContext;
 using Payment.Integration.Tests.Infrastructure;
@@ -70,9 +72,72 @@ public sealed class RefundsControllerTests
         using var completed = await client.PostAsJsonAsync(refundPath + "/complete",
             new { providerRefundId = "operator-receipt" });
         Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
+        var receipt = await completed.Content.ReadFromJsonAsync<CompleteRefundResponse>();
+        Assert.Equal("operator-receipt", receipt!.ProviderRefundId);
+        Assert.Equal(nameof(RefundConfirmationSource.OperatorCashReceipt), receipt.ConfirmationSource);
         using var exactBalance = await client.PostAsJsonAsync("/refunds",
             new { paymentId, amount = 40000m, idempotencyKey = "refund-balance" });
         Assert.Equal(HttpStatusCode.Created, exactBalance.StatusCode);
+    }
+
+    [Fact]
+    public async Task ConfirmSePayVoid_RequiresProviderReversalAndPostsOnce()
+    {
+        const decimal amount = 50_000m;
+        var orders = new FakeSePayOrders();
+        using var factory = new PaymentApiFactory(enableSePay: true);
+        using var app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<ISePayOrderReader>(orders)));
+        using var client = app.CreateClient();
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        await db.Database.EnsureCreatedAsync();
+
+        using var checkout = await client.PostAsJsonAsync("/payments", new { tripId = 100, paymentMethod = "CARD", amount });
+        Assert.Equal(HttpStatusCode.Created, checkout.StatusCode);
+        var payment = await db.Payments.AsNoTracking().SingleAsync();
+        var invoice = payment.InvoiceNumber!;
+        using var paid = await SePayIpnControllerTests.SendAsync(client, PaymentApiFactory.IpnSecret, invoice, null, "50000", "CARD",
+            orderAmount: "50000");
+        Assert.Equal(HttpStatusCode.OK, paid.StatusCode);
+
+        using var created = await client.PostAsJsonAsync("/refunds", new { paymentId = payment.Id, amount, idempotencyKey = "sepay-void" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var refund = (await created.Content.ReadFromJsonAsync<CreateRefundResponse>())!;
+        var path = $"/refunds/{refund.Id}";
+        using var processing = await client.PostAsync(path + "/process", null);
+        Assert.Equal(HttpStatusCode.OK, processing.StatusCode);
+        using var manual = await client.PostAsJsonAsync(path + "/complete", new { providerRefundId = "manual-reference" });
+        Assert.Equal(HttpStatusCode.Conflict, manual.StatusCode);
+
+        var charge = new SePayTransaction("sandbox-transaction-record", null, "PAYMENT",
+            TransactionStatus: "APPROVED", PaymentMethod: "CARD", TransactionCurrency: "VND", TransactionAmount: amount);
+        var reversal = charge with { Id = "sandbox-reversal-record", TransactionType = "VOID", TransactionAmount = -amount };
+        orders.Order = new SePayOrder("sandbox-order-id", invoice, "CAPTURED", "VND", amount, [charge]);
+        using var unconfirmed = await client.PostAsync(path + "/confirm-sepay-void", null);
+        Assert.Equal(HttpStatusCode.Conflict, unconfirmed.StatusCode);
+        orders.Order = orders.Order with { Transactions = [charge, reversal with { TransactionAmount = -1m }] };
+        using var wrongAmount = await client.PostAsync(path + "/confirm-sepay-void", null);
+        Assert.Equal(HttpStatusCode.Conflict, wrongAmount.StatusCode);
+        Assert.Equal(RefundStatus.Processing, (await db.Refunds.AsNoTracking().SingleAsync()).Status);
+        Assert.False(await db.LedgerEntries.AnyAsync(entry => entry.RefundId == refund.Id));
+
+        orders.Order = orders.Order with { OrderStatus = "CANCELLED", Transactions = [charge, reversal] };
+        using var confirmed = await client.PostAsync(path + "/confirm-sepay-void", null);
+        Assert.True(confirmed.StatusCode == HttpStatusCode.OK, await confirmed.Content.ReadAsStringAsync());
+        var result = (await confirmed.Content.ReadFromJsonAsync<CompleteRefundResponse>())!;
+        Assert.Equal("Succeeded", result.Status);
+        Assert.Equal("sandbox-reversal-record", result.ProviderRefundId);
+        Assert.Equal(nameof(RefundConfirmationSource.SePayCardVoid), result.ConfirmationSource);
+        Assert.Equal("APPROVED", result.ProviderConfirmationStatus);
+
+        orders.Order = null;
+        using var replay = await client.PostAsync(path + "/confirm-sepay-void", null);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal(result, await replay.Content.ReadFromJsonAsync<CompleteRefundResponse>());
+        var entry = await db.LedgerEntries.SingleAsync(item => item.RefundId == refund.Id);
+        Assert.Equal(amount, entry.Amount);
+        Assert.Equal("sandbox-order-id", orders.Reference);
     }
 
     [Fact]
@@ -194,6 +259,18 @@ public sealed class RefundsControllerTests
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    private sealed class FakeSePayOrders : ISePayOrderReader
+    {
+        public SePayOrder? Order { get; set; }
+        public string? Reference { get; private set; }
+
+        public Task<SePayOrder?> GetOrderAsync(string orderReference, CancellationToken cancellationToken)
+        {
+            Reference = orderReference;
+            return Task.FromResult(Order);
+        }
     }
 }
 

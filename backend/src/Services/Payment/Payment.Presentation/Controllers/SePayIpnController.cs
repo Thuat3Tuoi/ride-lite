@@ -55,6 +55,9 @@ public sealed class SePayIpnController(CheckoutOptions options, CheckoutSettleme
 
         var order = notification?.Order;
         var transaction = notification?.Transaction;
+        var providerOrderId = NormalizeReference(order?.OrderId);
+        var transactionRecordId = NormalizeReference(transaction?.Id);
+        var receipt = NormalizeReference(transaction?.TransactionId) ?? transactionRecordId;
         if (notification?.NotificationType != "ORDER_PAID"
             || order?.OrderStatus != "CAPTURED"
             || transaction?.TransactionStatus != "APPROVED"
@@ -62,24 +65,28 @@ public sealed class SePayIpnController(CheckoutOptions options, CheckoutSettleme
             || order.OrderCurrency != "VND" || transaction.TransactionCurrency != "VND"
             || order.OrderAmount <= 0 || transaction.TransactionAmount <= 0
             || string.IsNullOrWhiteSpace(order.OrderInvoiceNumber) || order.OrderInvoiceNumber.Length > 36
-            || string.IsNullOrWhiteSpace(transaction.TransactionId) || transaction.TransactionId.Trim().Length > 128)
+            || receipt is null || receipt.Length > 128
+            || providerOrderId?.Length > 128 || transactionRecordId?.Length > 128)
         {
             return BadRequest();
         }
 
         await settlement.ConfirmSePayAsync(
-            order.OrderInvoiceNumber, transaction.TransactionId.Trim(), transaction.PaymentMethod,
-            order.OrderAmount, transaction.TransactionAmount, cancellationToken);
+            order.OrderInvoiceNumber, receipt, transaction.PaymentMethod,
+            order.OrderAmount, transaction.TransactionAmount, providerOrderId, transactionRecordId, cancellationToken);
 
         return Ok(new { success = true });
     }
 
+    private static string? NormalizeReference(string? reference) =>
+        string.IsNullOrWhiteSpace(reference) ? null : reference.Trim();
+
     private sealed record IpnNotification(string? NotificationType, IpnOrder? Order, IpnTransaction? Transaction);
 
     private sealed record IpnOrder(
-        string? OrderStatus, string? OrderCurrency, decimal OrderAmount, string? OrderInvoiceNumber);
+        string? OrderStatus, string? OrderCurrency, decimal OrderAmount, string? OrderInvoiceNumber, string? OrderId);
 
     private sealed record IpnTransaction(
         string? TransactionId, string? TransactionType, string? TransactionStatus, string? PaymentMethod,
-        string? TransactionCurrency, decimal TransactionAmount);
+        string? TransactionCurrency, decimal TransactionAmount, string? Id);
 }

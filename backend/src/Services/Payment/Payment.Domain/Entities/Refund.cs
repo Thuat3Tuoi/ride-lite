@@ -7,6 +7,9 @@ public sealed class Refund
     public long Id { get; private set; }
     public long PaymentId { get; private set; }
     public string? ProviderRefundId { get; private set; }
+    public RefundConfirmationSource? ConfirmationSource { get; private set; }
+    public string? ConfirmedBy { get; private set; }
+    public string? ProviderConfirmationStatus { get; private set; }
     public decimal Amount { get; private set; }
     public string? Reason { get; private set; }
     public RefundStatus Status { get; private set; }
@@ -70,7 +73,11 @@ public sealed class Refund
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    public void MarkSucceeded(string providerRefundId)
+    public void MarkSucceeded(
+        string providerRefundId,
+        RefundConfirmationSource? confirmationSource = null,
+        string? confirmedBy = null,
+        string? providerConfirmationStatus = null)
     {
         if (Status != RefundStatus.Processing)
             throw new InvalidOperationException($"Cannot mark a refund as succeeded when status is '{Status}'.");
@@ -84,6 +91,9 @@ public sealed class Refund
             throw new ArgumentException("Provider refund ID cannot exceed 128 characters.");
 
         ProviderRefundId = providerRefundId;
+        ConfirmationSource = confirmationSource;
+        ConfirmedBy = confirmedBy;
+        ProviderConfirmationStatus = providerConfirmationStatus;
         Status = RefundStatus.Succeeded;
         var now = DateTimeOffset.UtcNow;
         var persistedTime = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));

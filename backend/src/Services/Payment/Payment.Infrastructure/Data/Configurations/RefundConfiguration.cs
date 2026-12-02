@@ -21,6 +21,9 @@ public sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
             .HasMaxLength(128)
             .IsRequired(false);
 
+        builder.Property(r => r.ConfirmationSource).HasConversion<string>().HasMaxLength(32);
+        builder.Property(r => r.ProviderConfirmationStatus).HasMaxLength(32);
+
         builder.Property(r => r.Amount)
             .HasPrecision(18, 2)
             .IsRequired();

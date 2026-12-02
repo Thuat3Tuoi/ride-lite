@@ -20,6 +20,7 @@ public sealed record GetTripByIdResult(
     DateTimeOffset? CompletedAt,
     DateTimeOffset? CancelledAt,
     string? CancelledBy,
-    string? CancelReason
+    string? CancelReason,
+    long? PaymentId
 );
 

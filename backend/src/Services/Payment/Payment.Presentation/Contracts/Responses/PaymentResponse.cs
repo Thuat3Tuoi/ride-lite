@@ -12,6 +12,9 @@ public sealed record PaymentResponse(
     string Status,
     DateTimeOffset? PaidAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt
+    DateTimeOffset UpdatedAt,
+    string? InvoiceNumber,
+    string? ProviderOrderId,
+    string? ProviderTransactionRecordId
 );
 

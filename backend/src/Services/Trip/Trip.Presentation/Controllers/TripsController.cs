@@ -493,7 +493,8 @@ public sealed class TripsController(ITripRepository trips) : ControllerBase
             result.CompletedAt,
             result.CancelledAt,
             result.CancelledBy,
-            result.CancelReason
+            result.CancelReason,
+            PaymentId: result.PaymentId
         );
     }
 }

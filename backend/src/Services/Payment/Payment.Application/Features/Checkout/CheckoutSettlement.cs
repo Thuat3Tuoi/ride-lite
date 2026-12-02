@@ -30,6 +30,8 @@ public sealed class CheckoutSettlement(IPaymentRepository payments, TripPaymentS
         string? paymentMethod,
         decimal orderAmount,
         decimal transactionAmount,
+        string? providerOrderId,
+        string? transactionRecordId,
         CancellationToken cancellationToken)
     {
         var payment = await payments.GetByInvoiceNumberAsync(invoiceNumber, cancellationToken)
@@ -43,6 +45,22 @@ public sealed class CheckoutSettlement(IPaymentRepository payments, TripPaymentS
         if (payment.Amount != orderAmount || payment.Amount != transactionAmount)
         {
             throw new AppException(PaymentErrors.InvalidAmount);
+        }
+
+        if (payment.Status is PaymentStatus.Pending or PaymentStatus.Processing)
+        {
+            payment.RecordSePayReferences(providerOrderId, transactionRecordId);
+        }
+        else
+        {
+            var differentOrder = payment.ProviderOrderId is not null && providerOrderId is not null
+                && payment.ProviderOrderId != providerOrderId;
+            var differentTransaction = payment.ProviderTransactionRecordId is not null && transactionRecordId is not null
+                && payment.ProviderTransactionRecordId != transactionRecordId;
+            if (differentOrder || differentTransaction)
+            {
+                throw new AppException(PaymentErrors.InvalidCheckoutState);
+            }
         }
 
         await SettleAsync(payment, transactionId, cancellationToken);

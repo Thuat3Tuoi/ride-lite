@@ -500,3 +500,21 @@ INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('20261202064325_PersistTripPaymentSync', '10.0.14');
 
 COMMIT;
+
+START TRANSACTION;
+ALTER TABLE refunds ADD "ConfirmationSource" character varying(32);
+
+ALTER TABLE refunds ADD "ConfirmedBy" text;
+
+ALTER TABLE refunds ADD "ProviderConfirmationStatus" character varying(32);
+
+ALTER TABLE payments ADD "ProviderOrderId" character varying(128);
+
+ALTER TABLE payments ADD "ProviderTransactionRecordId" character varying(128);
+
+CREATE UNIQUE INDEX "IX_payments_ProviderTransactionRecordId" ON payments ("ProviderTransactionRecordId");
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261202073044_RecordSePayReconciliation', '10.0.14');
+
+COMMIT;

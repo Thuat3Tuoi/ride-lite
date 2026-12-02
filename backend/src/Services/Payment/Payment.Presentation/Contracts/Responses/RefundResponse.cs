@@ -10,6 +10,9 @@ public sealed record RefundResponse(
     string IdempotencyKey,
     DateTimeOffset? RefundedAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? UpdatedAt = null
+    DateTimeOffset? UpdatedAt = null,
+    string? ConfirmationSource = null,
+    string? ConfirmedBy = null,
+    string? ProviderConfirmationStatus = null
 );
 

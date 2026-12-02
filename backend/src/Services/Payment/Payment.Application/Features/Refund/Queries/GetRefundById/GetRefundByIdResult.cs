@@ -10,6 +10,9 @@ public sealed record GetRefundByIdResult(
     string IdempotencyKey,
     DateTimeOffset? RefundedAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt
+    DateTimeOffset UpdatedAt,
+    string? ConfirmationSource,
+    string? ConfirmedBy,
+    string? ProviderConfirmationStatus
 );
 

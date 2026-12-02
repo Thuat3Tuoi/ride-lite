@@ -84,6 +84,12 @@ public static class PaymentErrors
         ErrorType.Conflict
     );
 
+    public static readonly ErrorCode RefundProviderEvidenceRequired = new(
+        2018, "This refund requires confirmed evidence from the payment provider.", ErrorType.Conflict);
+
+    public static readonly ErrorCode RefundVoidNotEligible = new(
+        2019, "SePay card void confirmation requires a fully collected card payment and a full reversal.", ErrorType.Conflict);
+
     // LedgerEntry (2050 - 2059)
     public static readonly ErrorCode LedgerEntryNotFound = new(
         2050,

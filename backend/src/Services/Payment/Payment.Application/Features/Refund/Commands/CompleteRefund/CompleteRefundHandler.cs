@@ -29,9 +29,15 @@ public sealed class CompleteRefundHandler : ICommandHandler<CompleteRefundComman
             throw new AppException(PaymentErrors.RefundNotFound);
         }
 
+        if (refund.Payment?.PaymentMethod is not (PaymentMethodCodes.Cash or "CASH_INTERNAL")
+            || refund.Payment.ProviderCode == PaymentMethodCodes.SePayProvider)
+        {
+            throw new AppException(PaymentErrors.RefundProviderEvidenceRequired);
+        }
+
         if (refund.Status == RefundStatus.Processing)
         {
-            refund.MarkSucceeded(command.ProviderRefundId);
+            refund.MarkSucceeded(command.ProviderRefundId, RefundConfirmationSource.OperatorCashReceipt, command.OperatorSubject);
             await _refundRepository.SaveSettlementAsync(refund, cancellationToken);
         }
         else if (refund.Status != RefundStatus.Succeeded
@@ -40,12 +46,6 @@ public sealed class CompleteRefundHandler : ICommandHandler<CompleteRefundComman
             throw new AppException(PaymentErrors.InvalidRefundState);
         }
 
-        return new CompleteRefundResult(
-            refund.Id,
-            refund.Status.ToString(),
-            refund.ProviderRefundId!,
-            refund.RefundedAt,
-            refund.UpdatedAt
-        );
+        return CompleteRefundResult.FromRefund(refund);
     }
 }

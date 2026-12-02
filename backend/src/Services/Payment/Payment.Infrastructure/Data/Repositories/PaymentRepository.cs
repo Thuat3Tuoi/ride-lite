@@ -93,12 +93,16 @@ public sealed class PaymentRepository : IPaymentRepository
     {
         var receipt = payment.ProviderTransactionId;
         var gatewayToken = payment.GatewayToken;
+        var providerOrderId = payment.ProviderOrderId;
+        var transactionRecordId = payment.ProviderTransactionRecordId;
 
         try
         {
             var settled = await _context.TrySaveSettlementAsync(payment, LedgerEntry.CreatePaymentEntry(payment),
                 current => current.Status == PaymentStatus.Succeeded
-                    && current.ProviderTransactionId == receipt && current.GatewayToken == gatewayToken,
+                    && current.ProviderTransactionId == receipt && current.GatewayToken == gatewayToken
+                    && current.ProviderOrderId == providerOrderId
+                    && current.ProviderTransactionRecordId == transactionRecordId,
                 cancellationToken, payment.IsTripCheckout ? new TripPaymentSync(payment) : null);
             if (!settled)
             {
@@ -138,6 +142,7 @@ public sealed class PaymentRepository : IPaymentRepository
         {
             SqlState: PostgresErrorCodes.UniqueViolation,
             ConstraintName: "IX_payments_TripId_ActiveCheckout" or "IX_payments_SePayGatewayTransactionId"
+                or "IX_payments_ProviderTransactionRecordId"
         };
 }
 

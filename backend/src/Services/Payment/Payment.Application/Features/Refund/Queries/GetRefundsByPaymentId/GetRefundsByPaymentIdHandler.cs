@@ -30,7 +30,10 @@ public sealed class GetRefundsByPaymentIdHandler : IQueryHandler<GetRefundsByPay
             r.Status.ToString(),
             r.IdempotencyKey,
             r.RefundedAt,
-            r.CreatedAt
+            r.CreatedAt,
+            r.ConfirmationSource?.ToString(),
+            r.ConfirmedBy,
+            r.ProviderConfirmationStatus
         )).ToList();
 
         return new GetRefundsByPaymentIdResult(items);

@@ -38,7 +38,10 @@ public sealed class GetRefundByIdHandler : IQueryHandler<GetRefundByIdQuery, Get
             refund.IdempotencyKey,
             refund.RefundedAt,
             refund.CreatedAt,
-            refund.UpdatedAt
+            refund.UpdatedAt,
+            refund.ConfirmationSource?.ToString(),
+            refund.ConfirmedBy,
+            refund.ProviderConfirmationStatus
         );
     }
 }

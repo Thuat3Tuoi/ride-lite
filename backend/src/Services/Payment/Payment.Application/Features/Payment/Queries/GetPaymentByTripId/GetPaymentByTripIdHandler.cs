@@ -40,7 +40,10 @@ public sealed class GetPaymentByTripIdHandler : IQueryHandler<GetPaymentByTripId
             payment.Status.ToString(),
             payment.PaidAt,
             payment.CreatedAt,
-            payment.UpdatedAt
+            payment.UpdatedAt,
+            payment.InvoiceNumber,
+            payment.ProviderOrderId,
+            payment.ProviderTransactionRecordId
         );
     }
 }

@@ -39,7 +39,8 @@ public sealed class GetTripsByDriverIdHandler : IQueryHandler<GetTripsByDriverId
             t.CompletedAt,
             t.CancelledAt,
             t.CancelledBy?.ToString(),
-            t.CancelReason
+            t.CancelReason,
+            t.PaymentId
         )).ToList();
 
         return new GetTripsByDriverIdResult(items);

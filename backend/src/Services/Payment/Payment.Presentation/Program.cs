@@ -6,6 +6,7 @@ using RideLite.Security.ServiceTokens;
 using Payment.Application.Features.Checkout;
 using Payment.Infrastructure;
 using Payment.Infrastructure.Services.Trip;
+using Payment.Infrastructure.Services.SePay;
 using Payment.Presentation.ExceptionHandlers;
 using Payment.Presentation.Workers;
 
@@ -40,6 +41,12 @@ builder.Services.AddHttpClient<IPaymentTripClient, PaymentTripClient>("trip", cl
     client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
     client.Timeout = TimeSpan.FromSeconds(5);
 }).AddHttpMessageHandler<ServiceAccessTokenHandler>();
+builder.Services.AddHttpClient<ISePayOrderReader, SePayOrderReader>(client =>
+{
+    client.BaseAddress = new Uri("https://pgapi-sandbox.sepay.vn/");
+    client.Timeout = TimeSpan.FromSeconds(8);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+    .RedactLoggedHeaders(["Authorization"]);
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
