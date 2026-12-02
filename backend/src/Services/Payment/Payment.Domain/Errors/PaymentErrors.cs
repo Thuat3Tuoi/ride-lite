@@ -76,7 +76,7 @@ public static class PaymentErrors
         2016,
         "The refundable balance is being updated. Retry the refund request.",
         ErrorType.Conflict
-    );
+    ) { IsTransient = true };
 
     public static readonly ErrorCode InvalidRefundState = new(
         2017,

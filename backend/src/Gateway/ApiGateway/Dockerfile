@@ -6,6 +6,7 @@ WORKDIR /app
 COPY src/Gateway/ApiGateway/ApiGateway.csproj src/Gateway/ApiGateway/
 COPY src/BuildingBlocks/RideLite.Security/RideLite.Security.csproj src/BuildingBlocks/RideLite.Security/
 COPY src/BuildingBlocks/RideLite.Messaging/RideLite.Messaging.csproj src/BuildingBlocks/RideLite.Messaging/
+COPY src/BuildingBlocks/SharedKernel/SharedKernel.csproj src/BuildingBlocks/SharedKernel/
 
 RUN dotnet restore src/Gateway/ApiGateway/ApiGateway.csproj
 
@@ -13,6 +14,7 @@ RUN dotnet restore src/Gateway/ApiGateway/ApiGateway.csproj
 COPY src/BuildingBlocks/RideLite.Security/ src/BuildingBlocks/RideLite.Security/
 COPY src/Gateway/ApiGateway/ src/Gateway/ApiGateway/
 COPY src/BuildingBlocks/RideLite.Messaging/ src/BuildingBlocks/RideLite.Messaging/
+COPY src/BuildingBlocks/SharedKernel/ src/BuildingBlocks/SharedKernel/
 
 RUN dotnet publish src/Gateway/ApiGateway/ApiGateway.csproj -c Release -o /app/publish --no-restore
 

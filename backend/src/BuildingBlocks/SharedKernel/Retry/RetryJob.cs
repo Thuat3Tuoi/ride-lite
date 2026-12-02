@@ -70,9 +70,8 @@ public abstract class RetryJob
 
         if (Status == RetryStatus.Pending)
         {
-            var ceiling = Math.Min(options.MaxDelaySeconds, options.InitialDelaySeconds * Math.Pow(2, Attempts - 1));
-            var delay = ceiling * (0.5 + Random.Shared.NextDouble() * 0.5);
-            NextAttemptAt = now.AddSeconds(delay);
+            NextAttemptAt = now + RetryBackoff.GetDelay(TimeSpan.FromSeconds(options.InitialDelaySeconds),
+                TimeSpan.FromSeconds(options.MaxDelaySeconds), Attempts);
         }
     }
 

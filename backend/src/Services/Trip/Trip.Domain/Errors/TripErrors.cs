@@ -60,7 +60,8 @@ public static class TripErrors
         1011, "This payment method is not available.", ErrorType.Validation);
 
     public static readonly ErrorCode ConcurrentStatusChange = new(
-        1012, "Trip status changed concurrently. Reload the trip and retry.", ErrorType.Conflict);
+        1012, "Trip status changed concurrently. Reload the trip and retry.", ErrorType.Conflict)
+        { IsTransient = true };
 
     public static readonly ErrorCode PaymentCheckoutRejected = new(
         1013, "Payment Service rejected the checkout.", ErrorType.Validation);

@@ -16,7 +16,6 @@ internal sealed class RabbitMqWorker<TContext>(
     : BackgroundService where TContext : EventDbContext
 {
     public const string Exchange = "ridelite.events";
-    private const int MaxAttempts = 3;
     private static readonly (string Queue, string[] Bindings)[] Queues =
     [
         ("ridelite.trip", [RideEventNames.TripAccepted, RideEventNames.PaymentSettled,
@@ -126,42 +125,59 @@ internal sealed class RabbitMqWorker<TContext>(
             return false;
         }
 
-        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+        for (var attempt = 1; ; attempt++)
         {
+            using var timeout = new CancellationTokenSource(EventRetryPolicy.AttemptTimeout);
+            using var attemptToken = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
             try
             {
-                await ProcessAsync(delivery, cancellationToken);
+                await ProcessAsync(delivery, attemptToken.Token);
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
-                logger.LogWarning("Event {MessageId} on {Queue} failed attempt {Attempt}: {ErrorType}",
-                    Guid.TryParse(delivery.BasicProperties.MessageId, out var id) ? id : null,
-                    queue, attempt, exception.GetType().Name);
-                if (attempt < MaxAttempts)
+                var messageId = Guid.TryParse(delivery.BasicProperties.MessageId, out var id) ? id : (Guid?)null;
+                var transient = EventRetryPolicy.IsTransient(exception, timeout.IsCancellationRequested);
+                if (transient && attempt < EventRetryPolicy.MaxAttempts)
                 {
-                    await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt), cancellationToken);
+                    var delay = EventRetryPolicy.GetDelay(attempt);
+                    logger.LogWarning(
+                        "Event {MessageId} on {Queue} failed attempt {Attempt}: {ErrorType}. Retrying in {DelayMs} ms",
+                        messageId, queue, attempt, exception.GetType().Name, delay.TotalMilliseconds);
+                    await Task.Delay(delay, cancellationToken);
                     continue;
                 }
 
-                // Confirm the durable DLQ copy before acknowledging the original.
-                var dead = new BasicProperties
-                {
-                    Persistent = true,
-                    ContentType = "application/json",
-                    MessageId = delivery.BasicProperties.MessageId,
-                    Type = delivery.BasicProperties.Type,
-                    Headers = new Dictionary<string, object?> { ["x-ridelite-attempts"] = MaxAttempts }
-                };
-                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                deadline.CancelAfter(TimeSpan.FromSeconds(5));
-                await publisher.BasicPublishAsync("", queue + ".dead", mandatory: true, dead, delivery.Body, deadline.Token);
+                var failure = transient ? "retry-exhausted" : "permanent";
+                await PublishDeadLetterAsync(publisher, delivery, attempt, failure, cancellationToken);
+                logger.LogWarning(
+                    "Event {MessageId} on {Queue} went to the dead-letter queue after {Attempt} attempt(s): {Failure} ({ErrorType})",
+                    messageId, queue, attempt, failure, exception.GetType().Name);
             }
 
             await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, cancellationToken);
             return true;
         }
+    }
 
-        return true;
+    private async Task PublishDeadLetterAsync(IChannel channel, BasicGetResult delivery, int attempts,
+        string failure, CancellationToken cancellationToken)
+    {
+        // Confirm the durable DLQ copy before acknowledging the original.
+        var dead = new BasicProperties
+        {
+            Persistent = true,
+            ContentType = delivery.BasicProperties.ContentType,
+            MessageId = delivery.BasicProperties.MessageId,
+            Type = delivery.BasicProperties.Type,
+            Headers = new Dictionary<string, object?>
+            {
+                ["x-ridelite-attempts"] = attempts,
+                ["x-ridelite-failure"] = failure
+            }
+        };
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        await channel.BasicPublishAsync("", queue + ".dead", mandatory: true, dead, delivery.Body, deadline.Token);
     }
 
     private async Task ProcessAsync(BasicGetResult delivery, CancellationToken cancellationToken)
