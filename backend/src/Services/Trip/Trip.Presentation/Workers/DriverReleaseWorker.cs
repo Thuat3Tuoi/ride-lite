@@ -16,8 +16,8 @@ public sealed class DriverReleaseWorker(
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                var trips = scope.ServiceProvider.GetRequiredService<ITripRepository>();
-                var ids = await trips.GetDueDriverReleaseIdsAsync(clock.GetUtcNow().UtcDateTime, stoppingToken);
+                var tripReader = scope.ServiceProvider.GetRequiredService<ITripReader>();
+                var ids = await tripReader.GetDueDriverReleaseIdsAsync(clock.GetUtcNow().UtcDateTime, stoppingToken);
 
                 await Parallel.ForEachAsync(ids, new ParallelOptions
                 {
@@ -37,8 +37,8 @@ public sealed class DriverReleaseWorker(
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            var trips = scope.ServiceProvider.GetRequiredService<ITripRepository>();
-            if (await trips.GetByIdAsync(tripId, cancellationToken) is { } trip)
+            var tripReader = scope.ServiceProvider.GetRequiredService<ITripReader>();
+            if (await tripReader.GetByIdAsync(tripId, cancellationToken) is { } trip)
             {
                 var delivery = scope.ServiceProvider.GetRequiredService<DriverReleaseDelivery>();
                 await delivery.ProcessAsync(trip, restartExhausted: false, cancellationToken);

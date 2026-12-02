@@ -6,18 +6,18 @@ namespace Trip.Application.Features.Trip.Queries.GetTripsByDriverId;
 
 public sealed class GetTripsByDriverIdHandler : IQueryHandler<GetTripsByDriverIdQuery, GetTripsByDriverIdResult>
 {
-    private readonly ITripRepository _tripRepository;
+    private readonly ITripReader _tripReader;
 
-    public GetTripsByDriverIdHandler(ITripRepository tripRepository)
+    public GetTripsByDriverIdHandler(ITripReader tripReader)
     {
-        _tripRepository = tripRepository;
+        _tripReader = tripReader;
     }
 
     public async Task<GetTripsByDriverIdResult> HandleAsync(
         GetTripsByDriverIdQuery query,
         CancellationToken cancellationToken = default)
     {
-        var trips = await _tripRepository.GetByDriverIdAsync(query.DriverId, cancellationToken);
+        var trips = await _tripReader.GetByDriverIdAsync(query.DriverId, cancellationToken);
 
         var items = trips.Select(t => new GetTripByIdResult(
             t.Id,

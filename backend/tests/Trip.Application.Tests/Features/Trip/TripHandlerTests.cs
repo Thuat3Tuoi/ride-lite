@@ -116,7 +116,7 @@ public class TripHandlerTests
         var trip = TripEntity.Create(rider.Id, "A", 10.77m, 106.69m, "B", 10.79m, 106.72m, 50000m);
         await _tripRepo.AddAsync(trip);
 
-        var handler = new AcceptTripDriverHandler(_tripRepo);
+        var handler = new AcceptTripDriverHandler(_tripRepo, _tripRepo);
         var result = await handler.HandleAsync(new AcceptTripDriverCommand(trip.Id, 101L));
 
         Assert.Equal(101L, result.DriverId);
@@ -127,7 +127,7 @@ public class TripHandlerTests
     [Fact]
     public async Task AcceptTripDriver_WhenTripNotFound_ShouldThrowNotFound()
     {
-        var handler = new AcceptTripDriverHandler(_tripRepo);
+        var handler = new AcceptTripDriverHandler(_tripRepo, _tripRepo);
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new AcceptTripDriverCommand(999, 101L)));
 
@@ -142,7 +142,7 @@ public class TripHandlerTests
         trip.AcceptDriver(101L);
         await _tripRepo.AddAsync(trip);
 
-        var handler = new DriverArriveHandler(_tripRepo);
+        var handler = new DriverArriveHandler(_tripRepo, _tripRepo);
         var result = await handler.HandleAsync(new DriverArriveCommand(trip.Id));
 
         Assert.Equal(TripStatus.DRIVER_ARRIVED.ToString(), result.Status);
@@ -157,7 +157,7 @@ public class TripHandlerTests
         trip.DriverArrive();
         await _tripRepo.AddAsync(trip);
 
-        var handler = new StartTripHandler(_tripRepo);
+        var handler = new StartTripHandler(_tripRepo, _tripRepo);
         var result = await handler.HandleAsync(new StartTripCommand(trip.Id));
 
         Assert.Equal(TripStatus.IN_PROGRESS.ToString(), result.Status);
@@ -175,7 +175,7 @@ public class TripHandlerTests
         trip.MarkPaymentSuccessful(123L);
         await _tripRepo.AddAsync(trip);
 
-        var handler = new CompleteTripHandler(_tripRepo, DriverRelease());
+        var handler = new CompleteTripHandler(_tripRepo, _tripRepo, DriverRelease());
         var result = await handler.HandleAsync(new CompleteTripCommand(trip.Id));
 
         Assert.Equal(TripStatus.COMPLETED.ToString(), result.Status);
@@ -192,7 +192,7 @@ public class TripHandlerTests
         var trip = TripEntity.Create(rider.Id, "A", 10.77m, 106.69m, "B", 10.79m, 106.72m, 50000m);
         await _tripRepo.AddAsync(trip);
 
-        var handler = new CancelTripHandler(_tripRepo, DriverRelease());
+        var handler = new CancelTripHandler(_tripRepo, _tripRepo, DriverRelease());
         var result = await handler.HandleAsync(new CancelTripCommand(trip.Id, CancelledBy.RIDER, "Wait too long"));
 
         Assert.Equal(TripStatus.CANCELLED.ToString(), result.Status);
@@ -209,7 +209,7 @@ public class TripHandlerTests
         trip.AcceptDriver(101L);
         await _tripRepo.AddAsync(trip);
 
-        var handler = new CancelTripHandler(_tripRepo, DriverRelease());
+        var handler = new CancelTripHandler(_tripRepo, _tripRepo, DriverRelease());
         var result = await handler.HandleAsync(new CancelTripCommand(trip.Id, CancelledBy.RIDER, "Changed plans"));
 
         Assert.Equal(TripStatus.CANCELLED.ToString(), result.Status);
@@ -230,7 +230,7 @@ public class TripHandlerTests
         trip.MarkPaymentSuccessful(123L);
         await _tripRepo.AddAsync(trip);
 
-        var handler = new CancelTripHandler(_tripRepo, DriverRelease());
+        var handler = new CancelTripHandler(_tripRepo, _tripRepo, DriverRelease());
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new CancelTripCommand(trip.Id, CancelledBy.RIDER)));
 
@@ -245,7 +245,7 @@ public class TripHandlerTests
         trip.Cancel(CancelledBy.RIDER);
         await _tripRepo.AddAsync(trip);
 
-        var handler = new CancelTripHandler(_tripRepo, DriverRelease());
+        var handler = new CancelTripHandler(_tripRepo, _tripRepo, DriverRelease());
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new CancelTripCommand(trip.Id, CancelledBy.DRIVER)));
 
@@ -259,7 +259,7 @@ public class TripHandlerTests
         var trip = TripEntity.Create(rider.Id, "A", 10.77m, 106.69m, "B", 10.79m, 106.72m, 50000m);
         await _tripRepo.AddAsync(trip);
 
-        var handler = new MarkNoDriverFoundHandler(_tripRepo);
+        var handler = new MarkNoDriverFoundHandler(_tripRepo, _tripRepo);
         var result = await handler.HandleAsync(new MarkNoDriverFoundCommand(trip.Id));
 
         Assert.Equal(TripStatus.NO_DRIVER_FOUND.ToString(), result.Status);
@@ -375,7 +375,7 @@ public class TripHandlerTests
     [InlineData(-1)]
     public async Task AcceptTripDriver_WithInvalidDriverId_ShouldThrowInvalidDriverId(long invalidDriverId)
     {
-        var rawHandler = new AcceptTripDriverHandler(_tripRepo);
+        var rawHandler = new AcceptTripDriverHandler(_tripRepo, _tripRepo);
         var handler = new ValidationCommandHandlerDecorator<AcceptTripDriverCommand, AcceptTripDriverResult>(
             rawHandler,
             new AcceptTripDriverCommandValidator());
@@ -391,7 +391,7 @@ public class TripHandlerTests
     [InlineData(-5)]
     public async Task StartTrip_WithInvalidTripId_ShouldThrowNotFound(long invalidTripId)
     {
-        var rawHandler = new StartTripHandler(_tripRepo);
+        var rawHandler = new StartTripHandler(_tripRepo, _tripRepo);
         var handler = new ValidationCommandHandlerDecorator<StartTripCommand, StartTripResult>(
             rawHandler,
             new StartTripCommandValidator());

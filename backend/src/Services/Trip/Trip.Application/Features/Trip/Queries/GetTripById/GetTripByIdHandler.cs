@@ -7,18 +7,18 @@ namespace Trip.Application.Features.Trip.Queries.GetTripById;
 
 public sealed class GetTripByIdHandler : IQueryHandler<GetTripByIdQuery, GetTripByIdResult>
 {
-    private readonly ITripRepository _tripRepository;
+    private readonly ITripReader _tripReader;
 
-    public GetTripByIdHandler(ITripRepository tripRepository)
+    public GetTripByIdHandler(ITripReader tripReader)
     {
-        _tripRepository = tripRepository;
+        _tripReader = tripReader;
     }
 
     public async Task<GetTripByIdResult> HandleAsync(
         GetTripByIdQuery query,
         CancellationToken cancellationToken = default)
     {
-        var trip = await _tripRepository.GetByIdAsync(query.Id, cancellationToken);
+        var trip = await _tripReader.GetByIdAsync(query.Id, cancellationToken);
         if (trip is null)
         {
             throw new AppException(TripErrors.NotFound);

@@ -7,18 +7,20 @@ namespace Trip.Application.Features.Trip.Commands.StartTrip;
 
 public sealed class StartTripHandler : ICommandHandler<StartTripCommand, StartTripResult>
 {
-    private readonly ITripRepository _tripRepository;
+    private readonly ITripReader _tripReader;
+    private readonly ITripWriter _tripWriter;
 
-    public StartTripHandler(ITripRepository tripRepository)
+    public StartTripHandler(ITripReader tripReader, ITripWriter tripWriter)
     {
-        _tripRepository = tripRepository;
+        _tripReader = tripReader;
+        _tripWriter = tripWriter;
     }
 
     public async Task<StartTripResult> HandleAsync(
         StartTripCommand command,
         CancellationToken cancellationToken = default)
     {
-        var trip = await _tripRepository.GetByIdAsync(command.TripId, cancellationToken);
+        var trip = await _tripReader.GetByIdAsync(command.TripId, cancellationToken);
         if (trip is null)
         {
             throw new AppException(TripErrors.NotFound);
@@ -33,7 +35,7 @@ public sealed class StartTripHandler : ICommandHandler<StartTripCommand, StartTr
             throw new AppException(TripErrors.InvalidStatusTransition);
         }
 
-        await _tripRepository.SaveChangesAsync(cancellationToken);
+        await _tripWriter.SaveChangesAsync(cancellationToken);
 
         return new StartTripResult(
             trip.Id,

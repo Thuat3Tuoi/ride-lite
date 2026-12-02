@@ -9,18 +9,18 @@ namespace Trip.Application.Features.Trip.Commands.CreateTrip;
 
 public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, CreateTripResult>
 {
-    private readonly ITripRepository _tripRepository;
+    private readonly ITripWriter _tripWriter;
     private readonly IRiderRepository _riderRepository;
     private readonly IPricingService _pricingService;
     private readonly ITripMatchingClient _matchingClient;
 
     public CreateTripHandler(
-        ITripRepository tripRepository,
+        ITripWriter tripWriter,
         IRiderRepository riderRepository,
         IPricingService pricingService,
         ITripMatchingClient matchingClient)
     {
-        _tripRepository = tripRepository;
+        _tripWriter = tripWriter;
         _riderRepository = riderRepository;
         _pricingService = pricingService;
         _matchingClient = matchingClient;
@@ -71,8 +71,8 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
             fare.PricingMethod
         );
 
-        await _tripRepository.AddAsync(trip, cancellationToken);
-        await _tripRepository.SaveChangesAsync(cancellationToken);
+        await _tripWriter.AddAsync(trip, cancellationToken);
+        await _tripWriter.SaveChangesAsync(cancellationToken);
 
         var dispatchPending = false;
         if (command.AutoConfirmQuote)
@@ -80,7 +80,7 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
             try
             {
                 await _matchingClient.StartMatchingAsync(trip.Id, cancellationToken);
-                await _tripRepository.ReloadAsync(trip, cancellationToken);
+                await _tripWriter.ReloadAsync(trip, cancellationToken);
             }
             catch (AppException exception) when (exception.Error == TripErrors.MatchingPricingUnavailable)
             {

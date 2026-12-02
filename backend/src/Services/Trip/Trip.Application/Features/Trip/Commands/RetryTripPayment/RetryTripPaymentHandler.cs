@@ -8,14 +8,14 @@ using Trip.Domain.Errors;
 
 namespace Trip.Application.Features.Trip.Commands.RetryTripPayment;
 
-public sealed class RetryTripPaymentHandler(ITripRepository tripRepository)
+public sealed class RetryTripPaymentHandler(ITripReader tripReader, ITripWriter tripWriter)
     : ICommandHandler<RetryTripPaymentCommand, RetryTripPaymentResult>
 {
     public async Task<RetryTripPaymentResult> HandleAsync(
         RetryTripPaymentCommand command,
         CancellationToken cancellationToken = default)
     {
-        var trip = await tripRepository.GetByIdAsync(command.TripId, cancellationToken);
+        var trip = await tripReader.GetByIdAsync(command.TripId, cancellationToken);
         if (trip is null)
         {
             throw new AppException(TripErrors.NotFound);
@@ -25,7 +25,7 @@ public sealed class RetryTripPaymentHandler(ITripRepository tripRepository)
         {
             if (trip.CheckoutRetry?.Status != RetryStatus.Succeeded)
             {
-                await tripRepository.RequeuePaymentRequestAsync(attemptId, cancellationToken);
+                await tripWriter.RequeuePaymentRequestAsync(attemptId, cancellationToken);
             }
         }
         else
@@ -39,7 +39,7 @@ public sealed class RetryTripPaymentHandler(ITripRepository tripRepository)
                 throw new AppException(TripErrors.InvalidStatusTransition);
             }
 
-            await tripRepository.SaveChangesAsync(cancellationToken);
+            await tripWriter.SaveChangesAsync(cancellationToken);
         }
 
         var checkout = TripCheckout.FromTrip(trip);

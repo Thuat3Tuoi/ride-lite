@@ -15,6 +15,7 @@
 | §4, §5.3 | Payment hỗ trợ thu tiền mặt, thanh toán qua SePay Sandbox, ghi sổ kép và hoàn tiền mặt. Checkout dùng cùng khóa chống trùng khi thử lại, giới hạn số lượt và giữ trạng thái chờ nếu chưa xác định được kết quả. |
 | §6–8 | Backend dùng .NET, EF Core, xUnit và Docker Compose. Mã nguồn tách tính giá khỏi lưu trữ, tiêm phụ thuộc qua interface và áp dụng State cho chuyến đi, Strategy cho giá, Repository cho dữ liệu, Factory cho trạng thái và chiến lược giá. |
 | §6.3 | Bộ kiểm thử chung xác minh hậu điều kiện giá không âm cho mọi `PricingMethod` với các đầu vào hợp lệ ở giá trị biên. [Kiểm thử Strategy](../backend/tests/MatchingPricing.Application.Tests/Features/Pricing/PricingStrategyTests.cs) |
+| §6.4 | `ITripReader` cung cấp truy vấn và `ITripWriter` cung cấp thao tác ghi. Thành phần chỉ truy vấn phụ thuộc vào `ITripReader`. |
 | §7, §9.2 | Phần mở rộng có RabbitMQ, Transactional Outbox, Inbox chống xử lý lặp và hàng đợi lỗi. Saga xử lý bồi thường cho chuyến đã thu khi operator mở yêu cầu. |
 | §9.2 | Consumer RabbitMQ chỉ thử lại lỗi tạm thời với exponential backoff và jitter. Thông điệp lỗi cố định hoặc đã hết lượt thử được đưa vào hàng đợi lỗi. |
 | §9.3 | OpenTelemetry truyền trace qua HTTP và RabbitMQ. Jaeger lưu trace, Prometheus theo dõi tỉ lệ tạo chuyến thành công, thời gian matching, độ trễ API, tỉ lệ thanh toán lỗi và độ dài hàng đợi. |
@@ -23,7 +24,6 @@
 
 | Mục trong đề | Phần còn thiếu |
 |---|---|
-| §6.4 | Interface `ITripRepository` còn gộp cả truy vấn và cập nhật. |
 | §7 | Payment chưa dùng Factory để tạo đối tượng phương thức thanh toán như ví dụ trong đề. |
 | §5.3, §9.2 | Saga chưa tự mở yêu cầu bồi thường khi một bước nghiệp vụ thất bại. |
 | §9.3 | Phần quan sát mở rộng chưa có pipeline thu thập log qua OpenTelemetry để liên kết log với trace và metric. |

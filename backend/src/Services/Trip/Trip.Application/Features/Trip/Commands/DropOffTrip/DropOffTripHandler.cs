@@ -8,7 +8,8 @@ using Trip.Domain.Errors;
 namespace Trip.Application.Features.Trip.Commands.DropOffTrip;
 
 public sealed class DropOffTripHandler(
-    ITripRepository tripRepository,
+    ITripReader tripReader,
+    ITripWriter tripWriter,
     ITripPaymentClient paymentClient
 ) : ICommandHandler<DropOffTripCommand, DropOffTripResult>
 {
@@ -22,7 +23,7 @@ public sealed class DropOffTripHandler(
             throw new AppException(TripErrors.InvalidPaymentMethod);
         }
 
-        var trip = await tripRepository.GetByIdAsync(command.TripId, cancellationToken)
+        var trip = await tripReader.GetByIdAsync(command.TripId, cancellationToken)
             ?? throw new AppException(TripErrors.NotFound);
 
         if (trip.DroppedOffAt is null)
@@ -50,7 +51,7 @@ public sealed class DropOffTripHandler(
             trip.DropOff(method ?? TripPaymentMethods.Cash);
 
             // The checkout request is written to the outbox with the trip transition.
-            await tripRepository.SaveChangesAsync(cancellationToken);
+            await tripWriter.SaveChangesAsync(cancellationToken);
         }
         else if (method is not null && trip.PaymentMethod is not null && method != trip.PaymentMethod)
         {

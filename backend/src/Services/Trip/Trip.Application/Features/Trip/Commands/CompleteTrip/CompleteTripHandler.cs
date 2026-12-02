@@ -7,14 +7,17 @@ using Trip.Domain.Errors;
 
 namespace Trip.Application.Features.Trip.Commands.CompleteTrip;
 
-public sealed class CompleteTripHandler(ITripRepository trips, DriverReleaseDelivery delivery)
+public sealed class CompleteTripHandler(
+    ITripReader tripReader,
+    ITripWriter tripWriter,
+    DriverReleaseDelivery delivery)
     : ICommandHandler<CompleteTripCommand, CompleteTripResult>
 {
     public async Task<CompleteTripResult> HandleAsync(
         CompleteTripCommand command,
         CancellationToken cancellationToken = default)
     {
-        var trip = await trips.GetByIdAsync(command.TripId, cancellationToken);
+        var trip = await tripReader.GetByIdAsync(command.TripId, cancellationToken);
         if (trip is null)
         {
             throw new AppException(TripErrors.NotFound);
@@ -32,7 +35,7 @@ public sealed class CompleteTripHandler(ITripRepository trips, DriverReleaseDeli
                 throw new AppException(TripErrors.InvalidStatusTransition);
             }
 
-            await trips.SaveChangesAsync(cancellationToken);
+            await tripWriter.SaveChangesAsync(cancellationToken);
         }
 
         await delivery.ProcessAsync(trip, restartExhausted: alreadyCompleted, cancellationToken);

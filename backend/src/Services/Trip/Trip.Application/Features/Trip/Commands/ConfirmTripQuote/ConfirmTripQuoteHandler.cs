@@ -9,12 +9,14 @@ namespace Trip.Application.Features.Trip.Commands.ConfirmTripQuote;
 
 public sealed class ConfirmTripQuoteHandler : ICommandHandler<ConfirmTripQuoteCommand, ConfirmTripQuoteResult>
 {
-    private readonly ITripRepository _tripRepository;
+    private readonly ITripReader _tripReader;
+    private readonly ITripWriter _tripWriter;
     private readonly ITripMatchingClient _matchingClient;
 
-    public ConfirmTripQuoteHandler(ITripRepository tripRepository, ITripMatchingClient matchingClient)
+    public ConfirmTripQuoteHandler(ITripReader tripReader, ITripWriter tripWriter, ITripMatchingClient matchingClient)
     {
-        _tripRepository = tripRepository;
+        _tripReader = tripReader;
+        _tripWriter = tripWriter;
         _matchingClient = matchingClient;
     }
 
@@ -22,7 +24,7 @@ public sealed class ConfirmTripQuoteHandler : ICommandHandler<ConfirmTripQuoteCo
         ConfirmTripQuoteCommand command,
         CancellationToken cancellationToken = default)
     {
-        var trip = await _tripRepository.GetByIdAsync(command.TripId, cancellationToken);
+        var trip = await _tripReader.GetByIdAsync(command.TripId, cancellationToken);
         if (trip is null)
         {
             throw new AppException(TripErrors.NotFound);
@@ -39,13 +41,13 @@ public sealed class ConfirmTripQuoteHandler : ICommandHandler<ConfirmTripQuoteCo
                 throw new AppException(TripErrors.InvalidStatusTransition);
             }
 
-            await _tripRepository.SaveChangesAsync(cancellationToken);
+            await _tripWriter.SaveChangesAsync(cancellationToken);
         }
 
         if (trip.Status == TripStatus.SEARCHING_DRIVER)
         {
             await _matchingClient.StartMatchingAsync(trip.Id, cancellationToken);
-            await _tripRepository.ReloadAsync(trip, cancellationToken);
+            await _tripWriter.ReloadAsync(trip, cancellationToken);
         }
 
         return new ConfirmTripQuoteResult(

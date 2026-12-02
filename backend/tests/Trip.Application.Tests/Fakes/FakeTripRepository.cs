@@ -4,7 +4,7 @@ using TripEntity = Trip.Domain.Entities.Trip;
 
 namespace Trip.Application.Tests.Fakes;
 
-public sealed class FakeTripRepository : ITripRepository
+public sealed class FakeTripRepository : ITripReader, ITripWriter
 {
     private long _nextId = 1;
     public List<TripEntity> Trips { get; } = [];

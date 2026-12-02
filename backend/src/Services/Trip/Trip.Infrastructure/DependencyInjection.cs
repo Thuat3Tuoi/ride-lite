@@ -41,7 +41,9 @@ public static class DependencyInjection
 
         // Repositories
         services.AddScoped<IRiderRepository, RiderRepository>();
-        services.AddScoped<ITripRepository, TripRepository>();
+        services.AddScoped<TripRepository>();
+        services.AddScoped<ITripReader>(provider => provider.GetRequiredService<TripRepository>());
+        services.AddScoped<ITripWriter>(provider => provider.GetRequiredService<TripRepository>());
         services.AddScoped<ITripCompensationRepository, TripCompensationRepository>();
 
         // State Factory

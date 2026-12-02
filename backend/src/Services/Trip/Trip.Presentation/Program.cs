@@ -41,7 +41,7 @@ if (!driverReleaseOptions.IsValid())
     throw new InvalidOperationException("DriverReleaseRetry options are invalid.");
 }
 builder.Services.AddScoped(services => new DriverReleaseDelivery(
-    services.GetRequiredService<ITripRepository>(), services.GetRequiredService<ITripMatchingClient>(),
+    services.GetRequiredService<ITripWriter>(), services.GetRequiredService<ITripMatchingClient>(),
     new RetryExecutor(driverReleaseOptions, services.GetRequiredService<TimeProvider>())));
 builder.Services.AddHostedService(services => new DriverReleaseWorker(
     services.GetRequiredService<IServiceScopeFactory>(), driverReleaseOptions,

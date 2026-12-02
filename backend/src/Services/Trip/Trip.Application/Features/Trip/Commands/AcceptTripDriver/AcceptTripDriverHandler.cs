@@ -7,18 +7,20 @@ namespace Trip.Application.Features.Trip.Commands.AcceptTripDriver;
 
 public sealed class AcceptTripDriverHandler : ICommandHandler<AcceptTripDriverCommand, AcceptTripDriverResult>
 {
-    private readonly ITripRepository _tripRepository;
+    private readonly ITripReader _tripReader;
+    private readonly ITripWriter _tripWriter;
 
-    public AcceptTripDriverHandler(ITripRepository tripRepository)
+    public AcceptTripDriverHandler(ITripReader tripReader, ITripWriter tripWriter)
     {
-        _tripRepository = tripRepository;
+        _tripReader = tripReader;
+        _tripWriter = tripWriter;
     }
 
     public async Task<AcceptTripDriverResult> HandleAsync(
         AcceptTripDriverCommand command,
         CancellationToken cancellationToken = default)
     {
-        var trip = await _tripRepository.GetByIdAsync(command.TripId, cancellationToken);
+        var trip = await _tripReader.GetByIdAsync(command.TripId, cancellationToken);
         if (trip is null)
         {
             throw new AppException(TripErrors.NotFound);
@@ -37,7 +39,7 @@ public sealed class AcceptTripDriverHandler : ICommandHandler<AcceptTripDriverCo
             throw new AppException(TripErrors.InvalidDriverId);
         }
 
-        await _tripRepository.SaveChangesAsync(cancellationToken);
+        await _tripWriter.SaveChangesAsync(cancellationToken);
 
         return new AcceptTripDriverResult(
             trip.Id,

@@ -32,7 +32,7 @@ namespace Trip.Presentation.Controllers;
 
 [ApiController]
 [Route("trips")]
-public sealed class TripsController(ITripRepository trips) : ControllerBase
+public sealed class TripsController(ITripReader tripReader) : ControllerBase
 {
     [Authorize(Roles = RideLiteAccess.Riders)]
     [HttpPost]
@@ -353,7 +353,7 @@ public sealed class TripsController(ITripRepository trips) : ControllerBase
             return denied;
         }
 
-        var trip = await trips.GetByIdAsync(id, cancellationToken);
+        var trip = await tripReader.GetByIdAsync(id, cancellationToken);
         if (trip?.CheckoutRetry is not { } job)
         {
             return NotFound();
@@ -465,7 +465,7 @@ public sealed class TripsController(ITripRepository trips) : ControllerBase
             return null;
         }
 
-        var trip = await trips.GetByIdAsync(id, cancellationToken);
+        var trip = await tripReader.GetByIdAsync(id, cancellationToken);
         if (trip is null)
         {
             return NotFound();

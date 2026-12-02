@@ -8,18 +8,20 @@ namespace Trip.Application.Features.Trip.Commands.MarkTripPaid;
 
 public sealed class MarkTripPaidHandler : ICommandHandler<MarkTripPaidCommand, MarkTripPaidResult>
 {
-    private readonly ITripRepository _tripRepository;
+    private readonly ITripReader _tripReader;
+    private readonly ITripWriter _tripWriter;
 
-    public MarkTripPaidHandler(ITripRepository tripRepository)
+    public MarkTripPaidHandler(ITripReader tripReader, ITripWriter tripWriter)
     {
-        _tripRepository = tripRepository;
+        _tripReader = tripReader;
+        _tripWriter = tripWriter;
     }
 
     public async Task<MarkTripPaidResult> HandleAsync(
         MarkTripPaidCommand command,
         CancellationToken cancellationToken = default)
     {
-        var trip = await _tripRepository.GetByIdAsync(command.TripId, cancellationToken);
+        var trip = await _tripReader.GetByIdAsync(command.TripId, cancellationToken);
         if (trip is null)
         {
             throw new AppException(TripErrors.NotFound);
@@ -46,7 +48,7 @@ public sealed class MarkTripPaidHandler : ICommandHandler<MarkTripPaidCommand, M
                 throw new AppException(TripErrors.InvalidStatusTransition);
             }
 
-            await _tripRepository.SaveChangesAsync(cancellationToken);
+            await _tripWriter.SaveChangesAsync(cancellationToken);
         }
 
         return new MarkTripPaidResult(

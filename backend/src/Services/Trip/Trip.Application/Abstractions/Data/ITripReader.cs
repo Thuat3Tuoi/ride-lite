@@ -3,7 +3,7 @@ using TripEntity = Trip.Domain.Entities.Trip;
 
 namespace Trip.Application.Abstractions.Data;
 
-public interface ITripRepository
+public interface ITripReader
 {
     Task<TripEntity?> GetByIdAsync(
         long id,
@@ -26,19 +26,6 @@ public interface ITripRepository
         int pageSize = 20,
         CancellationToken cancellationToken = default);
 
-    Task AddAsync(
-        TripEntity trip,
-        CancellationToken cancellationToken = default);
-
-    Task SaveChangesAsync(
-        CancellationToken cancellationToken = default);
-
-    Task ReloadAsync(TripEntity trip, CancellationToken cancellationToken);
-
-    Task RequeuePaymentRequestAsync(Guid attemptId, CancellationToken cancellationToken);
-
     Task<long[]> GetDueDriverReleaseIdsAsync(DateTime now, CancellationToken cancellationToken);
-
-    Task<bool> TrySaveRetryAsync(CancellationToken cancellationToken);
 }
 

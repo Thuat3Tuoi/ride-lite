@@ -12,7 +12,7 @@ using TripEntity = Trip.Domain.Entities.Trip;
 
 namespace Trip.Infrastructure.Data.Repositories;
 
-public sealed class TripRepository : ITripRepository
+public sealed class TripRepository : ITripReader, ITripWriter
 {
     private readonly ApplicationDbContext _context;
 

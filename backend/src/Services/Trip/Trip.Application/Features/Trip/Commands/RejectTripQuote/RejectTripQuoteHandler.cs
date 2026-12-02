@@ -7,18 +7,20 @@ namespace Trip.Application.Features.Trip.Commands.RejectTripQuote;
 
 public sealed class RejectTripQuoteHandler : ICommandHandler<RejectTripQuoteCommand, RejectTripQuoteResult>
 {
-    private readonly ITripRepository _tripRepository;
+    private readonly ITripReader _tripReader;
+    private readonly ITripWriter _tripWriter;
 
-    public RejectTripQuoteHandler(ITripRepository tripRepository)
+    public RejectTripQuoteHandler(ITripReader tripReader, ITripWriter tripWriter)
     {
-        _tripRepository = tripRepository;
+        _tripReader = tripReader;
+        _tripWriter = tripWriter;
     }
 
     public async Task<RejectTripQuoteResult> HandleAsync(
         RejectTripQuoteCommand command,
         CancellationToken cancellationToken = default)
     {
-        var trip = await _tripRepository.GetByIdAsync(command.TripId, cancellationToken);
+        var trip = await _tripReader.GetByIdAsync(command.TripId, cancellationToken);
         if (trip is null)
         {
             throw new AppException(TripErrors.NotFound);
@@ -33,7 +35,7 @@ public sealed class RejectTripQuoteHandler : ICommandHandler<RejectTripQuoteComm
             throw new AppException(TripErrors.InvalidStatusTransition);
         }
 
-        await _tripRepository.SaveChangesAsync(cancellationToken);
+        await _tripWriter.SaveChangesAsync(cancellationToken);
 
         return new RejectTripQuoteResult(
             trip.Id,
