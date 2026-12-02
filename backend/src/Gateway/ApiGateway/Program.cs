@@ -26,6 +26,7 @@ builder.Services.AddReverseProxy()
 
 var app = builder.Build();
 
+app.UseRideLiteRequestLogging();
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();

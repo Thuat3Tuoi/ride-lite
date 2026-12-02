@@ -12,13 +12,20 @@ exporters:
     endpoint: jaeger:4317
     tls:
       insecure: true
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
   prometheus:
     endpoint: 0.0.0.0:8889
+    enable_open_metrics: true
     resource_to_telemetry_conversion:
       enabled: true
 
 service:
   pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/loki]
     traces:
       receivers: [otlp]
       processors: [batch]

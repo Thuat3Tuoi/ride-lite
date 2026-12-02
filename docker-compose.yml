@@ -194,6 +194,9 @@ services:
     command: ["--config=/etc/otelcol/ridelite.yml"]
     volumes:
       - ./docker/observability/otel-collector.yml:/etc/otelcol/ridelite.yml:ro
+    depends_on:
+      - jaeger
+      - loki
     networks:
       - ridelite-network
 
@@ -204,8 +207,23 @@ services:
     networks:
       - ridelite-network
 
+  loki:
+    image: grafana/loki:3.7.8
+    command: ["-config.file=/etc/loki/ridelite.yml"]
+    ports:
+      - "127.0.0.1:${LOKI_PORT:-3100}:3100"
+    volumes:
+      - ./docker/observability/loki.yml:/etc/loki/ridelite.yml:ro
+      - "${LOKI_DATA_DIR:-ridelite-loki-data}:/loki"
+    networks:
+      - ridelite-network
+
   prometheus:
     image: prom/prometheus:v3.4.2
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --enable-feature=exemplar-storage
     ports:
       - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     volumes:
@@ -221,6 +239,7 @@ networks:
 
 volumes:
   ridelite-rabbitmq-data:
+  ridelite-loki-data:
   ridelite-prometheus-data:
   ridelite-pgdata:
   ridelite-keycloak-data:

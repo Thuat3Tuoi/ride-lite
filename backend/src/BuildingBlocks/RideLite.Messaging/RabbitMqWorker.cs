@@ -114,6 +114,8 @@ internal sealed class RabbitMqWorker<TContext>(
         message.PublishedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        logger.LogInformation("Published {EventName} message {MessageId} for trip {TripId}",
+            message.Name, message.Id, message.TripId);
         return true;
     }
 
@@ -209,6 +211,8 @@ internal sealed class RabbitMqWorker<TContext>(
         }
 
         await transaction.CommitAsync(cancellationToken);
+        logger.LogInformation("Handled {EventName} message {MessageId} for trip {TripId} with duplicate={Duplicate}",
+            message.Name, message.Id, message.TripId, inserted == 0);
     }
 
     private static string? Header(BasicGetResult delivery, string name) =>

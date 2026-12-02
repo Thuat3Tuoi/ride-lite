@@ -254,7 +254,7 @@ Trong **Cổng thanh toán → Cấu hình → IPN** của Sandbox, chọn kiể
 
 ### Sự kiện RabbitMQ, bồi thường và quan sát
 
-Compose chạy RabbitMQ, OpenTelemetry Collector, Jaeger và Prometheus. Với volume PostgreSQL đã có dữ liệu, áp dụng migration `AddRideEventDelivery` trên cả ba database trước khi khởi động service mới. Khi chạy riêng, cấu hình `RabbitMq__Host`, `RabbitMq__Username` và `RabbitMq__Password` cho Trip và Payment để xử lý checkout. Dùng `OTEL_EXPORTER_OTLP_ENDPOINT` để xuất telemetry.
+Compose chạy RabbitMQ, OpenTelemetry Collector, Loki, Jaeger và Prometheus. Với volume PostgreSQL đã có dữ liệu, áp dụng migration `AddRideEventDelivery` trên cả ba database trước khi khởi động service mới. Khi chạy riêng, cấu hình `RabbitMq__Host`, `RabbitMq__Username` và `RabbitMq__Password` cho Trip và Payment để xử lý checkout. Dùng `OTEL_EXPORTER_OTLP_ENDPOINT` để xuất telemetry.
 
 | Sự kiện | Nơi ghi Outbox | Nơi xử lý |
 | --- | --- | --- |
@@ -274,6 +274,37 @@ Operator dùng `GET /api/trips/{id}/compensation` để theo dõi. Với chuyế
 
 - [Jaeger](http://localhost:16686/search) hiển thị span HTTP và RabbitMQ. Tìm trong service tương ứng theo tag `ridelite.trip.id`, hoặc mở trace theo ID từ client. Bản Jaeger cục bộ dùng bộ nhớ.
 - [Prometheus](http://localhost:9090/query) hiển thị `ridelite:booking_success_ratio` cho POST tạo chuyến và `ridelite:payment_failure_ratio` cho IPN hoặc xác nhận thu tiền mặt. Hai truy vấn `ridelite:matching_duration_p95_seconds` và `ridelite:http_duration_p95_seconds` đo độ trễ theo giây. Dùng `rabbitmq_queue_messages` để xem độ sâu queue theo nhãn `queue`. Các tỷ lệ và p95 dùng cửa sổ 15 phút. [RabbitMQ Prometheus](https://www.rabbitmq.com/docs/prometheus)
+
+#### Liên kết log, trace và metric
+
+Gateway, Trip, MatchingPricing và Payment gửi log HTTP theo mẫu route, phương thức và mã phản hồi. Log RabbitMQ ghi tên sự kiện, mã thông điệp và kết quả xử lý. Collector gửi log qua OTLP HTTP đến Loki, nơi `service_name` là nhãn truy vấn và `trace_id` cùng `span_id` là metadata. Prometheus thu exemplar từ các metric có mẫu gắn với span được thu thập, chẳng hạn histogram độ trễ HTTP. [OTLP trên Loki](https://grafana.com/docs/loki/latest/send-data/otel/) · [Exemplars trong Prometheus](https://prometheus.io/docs/prometheus/latest/feature_flags/#exemplars-storage)
+
+Loki mặc định lắng nghe cục bộ tại `127.0.0.1:3100` và lưu log 7 ngày. Khi ổ chứa Docker volume vượt ngưỡng dung lượng ghi WAL, đặt `LOKI_DATA_DIR` trong `.env` thành đường dẫn tuyệt đối trên ổ còn trống. Thư mục cần cho phép UID `10001` ghi. Có thể đổi cổng bằng `LOKI_PORT`.
+
+Gửi một request đi qua Gateway và Trip với cùng trace ID.
+
+```bash
+TRACE_ID="$(openssl rand -hex 16)"
+SPAN_ID="$(openssl rand -hex 8)"
+TRACE_START="$(date +%s)"
+curl -fsS -H "traceparent: 00-${TRACE_ID}-${SPAN_ID}-01" http://localhost:5000/api/health/trips
+```
+
+Sau khoảng 10–15 giây để xuất và thu dữ liệu, dùng cùng trace ID để tìm log trong Loki, span trong Jaeger và exemplar trong Prometheus.
+
+```bash
+curl -fsSG http://localhost:3100/loki/api/v1/query_range \
+  --data-urlencode "query={service_name=~\"ridelite-.+\"} | trace_id=\"${TRACE_ID}\"" \
+  --data-urlencode "start=${TRACE_START}000000000"
+
+curl -fsS "http://localhost:16686/api/traces/${TRACE_ID}"
+
+curl -fsSG http://localhost:9090/api/v1/query_exemplars \
+  --data-urlencode 'query=http_server_request_duration_seconds_bucket{service_name=~"ridelite-gateway|ridelite-trip"}' \
+  --data-urlencode "start=${TRACE_START}" \
+  --data-urlencode "end=$(date +%s)" |
+  jq --arg trace "${TRACE_ID}" '.data[].exemplars[] | select(.labels.trace_id == $trace)'
+```
 
 ## 8. Chạy bộ kiểm thử (Testing)
 

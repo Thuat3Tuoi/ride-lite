@@ -21,9 +21,4 @@
 | §5.3, §9.2 | Saga tự mở hồ sơ bồi thường khi nhận xác nhận đã thu đúng cước cho chuyến đã hủy hoặc kết thúc do không tìm được tài xế. Payment mở hồ sơ hoàn với khóa chống trùng theo mã bồi thường. |
 | §9.2 | Consumer RabbitMQ chỉ thử lại lỗi tạm thời với exponential backoff và jitter. Thông điệp lỗi cố định hoặc đã hết lượt thử được đưa vào hàng đợi lỗi. |
 | §9.3 | OpenTelemetry truyền trace qua HTTP và RabbitMQ. Jaeger lưu trace, Prometheus theo dõi tỉ lệ tạo chuyến thành công, thời gian matching, độ trễ API, tỉ lệ thanh toán lỗi và độ dài hàng đợi. |
-
-## Chưa đạt
-
-| Mục trong đề | Phần còn thiếu |
-|---|---|
-| §9.3 | Phần quan sát mở rộng chưa có pipeline thu thập log qua OpenTelemetry để liên kết log với trace và metric. |
+| §9.3 | OpenTelemetry Collector chuyển log đến Loki. `trace_id` và `span_id` liên kết log HTTP/RabbitMQ với Jaeger và exemplar của metric trong Prometheus. [Cách tra cứu](../README.md#liên-kết-log-trace-và-metric) |

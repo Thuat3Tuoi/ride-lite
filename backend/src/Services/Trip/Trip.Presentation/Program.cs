@@ -61,6 +61,7 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+app.UseRideLiteRequestLogging();
 app.Use(async (context, next) =>
 {
     await next(context);
