@@ -35,17 +35,17 @@ public sealed class CompletePaymentHandler : ICommandHandler<CompletePaymentComm
             throw new AppException(PaymentErrors.CheckoutConfirmationRequired);
         }
 
-        if (payment.Status is not (PaymentStatus.Pending or PaymentStatus.Processing))
+        if (payment.Status is PaymentStatus.Pending or PaymentStatus.Processing)
+        {
+            payment.MarkSucceeded(command.ProviderTransactionId, command.GatewayToken);
+            await _paymentRepository.SaveSettlementAsync(payment, cancellationToken);
+        }
+        else if (payment.Status != PaymentStatus.Succeeded
+            || payment.ProviderTransactionId != command.ProviderTransactionId.Trim()
+            || payment.GatewayToken != command.GatewayToken)
         {
             throw new AppException(PaymentErrors.InvalidCheckoutState);
         }
-
-        payment.MarkSucceeded(
-            command.ProviderTransactionId,
-            command.GatewayToken
-        );
-
-        await _paymentRepository.SaveChangesAsync(cancellationToken);
 
         return new CompletePaymentResult(
             payment.Id,

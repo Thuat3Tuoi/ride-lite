@@ -102,7 +102,7 @@ Content-Type: application/json
 ### 6. LEDGER ENTRIES
 ### =========================================================================
 
-### 6.1 Create Payment Ledger Entry
+### 6.1 Verify Payment Ledger Entry (cash)
 POST {{baseUrl}}/payment-ledger-entries
 Content-Type: application/json
 
@@ -113,7 +113,7 @@ Content-Type: application/json
   "creditAccount": "TRIP_REVENUE"
 }
 
-### 6.2 Create Refund Ledger Entry
+### 6.2 Verify Refund Ledger Entry (cash)
 POST {{baseUrl}}/refund-ledger-entries
 Content-Type: application/json
 
@@ -121,7 +121,7 @@ Content-Type: application/json
   "paymentId": {{paymentId}},
   "refundId": {{refundId}},
   "amount": {{refundAmount}},
-  "debitAccount": "REFUND_EXPENSE",
+  "debitAccount": "TRIP_REVENUE",
   "creditAccount": "CASH_CLEARING"
 }
 

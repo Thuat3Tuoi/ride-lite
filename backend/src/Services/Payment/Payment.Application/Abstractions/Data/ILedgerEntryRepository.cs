@@ -16,15 +16,8 @@ public interface ILedgerEntryRepository
         long refundId,
         CancellationToken cancellationToken = default);
 
-    Task<bool> ExistsByEntryRefAsync(
+    Task<LedgerEntry?> GetByEntryRefAsync(
         string entryRef,
-        CancellationToken cancellationToken = default);
-
-    Task AddAsync(
-        LedgerEntry ledgerEntry,
-        CancellationToken cancellationToken = default);
-
-    Task SaveChangesAsync(
         CancellationToken cancellationToken = default);
 }
 

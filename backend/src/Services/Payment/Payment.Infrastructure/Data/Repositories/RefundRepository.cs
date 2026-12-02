@@ -116,5 +116,22 @@ public sealed class RefundRepository : IRefundRepository
             throw new AppException(PaymentErrors.InvalidRefundState);
         }
     }
+
+    public async Task SaveSettlementAsync(Refund refund, CancellationToken cancellationToken = default)
+    {
+        var reference = LedgerEntry.PaymentReference(refund.PaymentId);
+        var collection = await _context.LedgerEntries.SingleOrDefaultAsync(
+            entry => entry.EntryRef == reference, cancellationToken)
+            ?? throw new AppException(PaymentErrors.LedgerEntryNotFound);
+
+        var receipt = refund.ProviderRefundId;
+        var settled = await _context.TrySaveSettlementAsync(refund, LedgerEntry.CreateRefundEntry(refund, collection),
+            current => current.Status == RefundStatus.Succeeded && current.ProviderRefundId == receipt,
+            cancellationToken);
+        if (!settled)
+        {
+            throw new AppException(PaymentErrors.InvalidRefundState);
+        }
+    }
 }
 

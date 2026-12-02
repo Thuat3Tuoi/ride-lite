@@ -1,6 +1,8 @@
+using BuildingBlocks.SharedKernel.Exceptions;
 using Payment.Application.Abstractions.Data;
 using Payment.Application.Abstractions.Messaging;
-using Payment.Domain.Entities;
+using Payment.Domain.Errors;
+using LedgerEntryEntity = Payment.Domain.Entities.LedgerEntry;
 
 namespace Payment.Application.Features.LedgerEntry.Commands.CreatePaymentLedgerEntry;
 
@@ -17,25 +19,16 @@ public sealed class CreatePaymentLedgerEntryHandler : ICommandHandler<CreatePaym
         CreatePaymentLedgerEntryCommand command,
         CancellationToken cancellationToken = default)
     {
-        // 1. Tạo Domain Entity và kiểm tra dữ liệu
-        var entry = Domain.Entities.LedgerEntry.CreatePaymentEntry(
-            command.PaymentId,
-            command.Amount,
-            command.DebitAccount,
-            command.CreditAccount
-        );
+        var entry = await _ledgerEntryRepository.GetByEntryRefAsync(
+            LedgerEntryEntity.PaymentReference(command.PaymentId), cancellationToken)
+            ?? throw new AppException(PaymentErrors.LedgerEntryNotFound);
 
-        // 2. Lưu LedgerEntry
-        await _ledgerEntryRepository.AddAsync(
-            entry,
-            cancellationToken
-        );
+        if (entry.Amount != command.Amount || entry.DebitAccount != command.DebitAccount.Trim()
+            || entry.CreditAccount != command.CreditAccount.Trim())
+        {
+            throw new AppException(PaymentErrors.DuplicateLedgerEntryRef);
+        }
 
-        await _ledgerEntryRepository.SaveChangesAsync(
-            cancellationToken
-        );
-
-        // 3. Trả kết quả
         return new CreatePaymentLedgerEntryResult(
             entry.Id,
             entry.PaymentId,

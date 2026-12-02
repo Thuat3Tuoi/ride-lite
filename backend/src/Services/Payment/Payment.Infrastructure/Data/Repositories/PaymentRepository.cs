@@ -2,6 +2,8 @@ using BuildingBlocks.SharedKernel.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Payment.Application.Abstractions.Data;
+using Payment.Domain.Entities;
+using Payment.Domain.Enumerators;
 using Payment.Domain.Errors;
 using Payment.Infrastructure.Data.DataContext;
 using PaymentEntity = Payment.Domain.Entities.Payment;
@@ -74,6 +76,28 @@ public sealed class PaymentRepository : IPaymentRepository
         );
     }
 
+    public async Task SaveSettlementAsync(PaymentEntity payment, CancellationToken cancellationToken = default)
+    {
+        var receipt = payment.ProviderTransactionId;
+        var gatewayToken = payment.GatewayToken;
+
+        try
+        {
+            var settled = await _context.TrySaveSettlementAsync(payment, LedgerEntry.CreatePaymentEntry(payment),
+                current => current.Status == PaymentStatus.Succeeded
+                    && current.ProviderTransactionId == receipt && current.GatewayToken == gatewayToken,
+                cancellationToken);
+            if (!settled)
+            {
+                throw new AppException(PaymentErrors.InvalidCheckoutState);
+            }
+        }
+        catch (DbUpdateException exception) when (IsCheckoutUniqueViolation(exception))
+        {
+            throw new AppException(PaymentErrors.AlreadyExists);
+        }
+    }
+
     public async Task SaveChangesAsync(
         CancellationToken cancellationToken = default)
     {
@@ -90,11 +114,17 @@ public sealed class PaymentRepository : IPaymentRepository
         {
             throw new AppException(PaymentErrors.DuplicateIdempotencyKey);
         }
-        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
-            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_payments_TripId_ActiveCheckout" or "IX_payments_SePayGatewayTransactionId" })
+        catch (DbUpdateException exception) when (IsCheckoutUniqueViolation(exception))
         {
             throw new AppException(PaymentErrors.AlreadyExists);
         }
     }
+
+    private static bool IsCheckoutUniqueViolation(DbUpdateException exception)
+        => exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "IX_payments_TripId_ActiveCheckout" or "IX_payments_SePayGatewayTransactionId"
+        };
 }
 

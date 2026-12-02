@@ -1450,14 +1450,14 @@
           "name": "06. Ledger Entries",
           "item": [
             {
-              "name": "6.1 Create Payment Ledger Entry",
+              "name": "6.1 Verify Payment Ledger Entry (cash)",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "exec": [
-                      "pm.test('Status code is 201 Created', function () {",
-                      "    pm.response.to.have.status(201);",
+                      "pm.test('Status code is 200 OK', function () {",
+                      "    pm.response.to.have.status(200);",
                       "});",
                       "var data = pm.response.json();",
                       "pm.test('Entry type is Payment', function () {",
@@ -1495,14 +1495,14 @@
               }
             },
             {
-              "name": "6.2 Create Refund Ledger Entry",
+              "name": "6.2 Verify Refund Ledger Entry (cash)",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "exec": [
-                      "pm.test('Status code is 201 Created', function () {",
-                      "    pm.response.to.have.status(201);",
+                      "pm.test('Status code is 200 OK', function () {",
+                      "    pm.response.to.have.status(200);",
                       "});",
                       "var data = pm.response.json();",
                       "pm.test('Entry type is Refund', function () {",
@@ -1525,7 +1525,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"paymentId\": {{paymentId}},\n  \"refundId\": {{refundId}},\n  \"amount\": {{refundAmount}},\n  \"debitAccount\": \"REFUND_EXPENSE\",\n  \"creditAccount\": \"CASH_CLEARING\"\n}"
+                  "raw": "{\n  \"paymentId\": {{paymentId}},\n  \"refundId\": {{refundId}},\n  \"amount\": {{refundAmount}},\n  \"debitAccount\": \"TRIP_REVENUE\",\n  \"creditAccount\": \"CASH_CLEARING\"\n}"
                 },
                 "url": {
                   "raw": "{{baseUrl}}/api/refund-ledger-entries",

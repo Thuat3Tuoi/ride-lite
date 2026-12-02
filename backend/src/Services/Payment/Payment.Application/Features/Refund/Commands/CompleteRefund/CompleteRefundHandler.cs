@@ -29,14 +29,16 @@ public sealed class CompleteRefundHandler : ICommandHandler<CompleteRefundComman
             throw new AppException(PaymentErrors.RefundNotFound);
         }
 
-        if (refund.Status != RefundStatus.Processing)
+        if (refund.Status == RefundStatus.Processing)
+        {
+            refund.MarkSucceeded(command.ProviderRefundId);
+            await _refundRepository.SaveSettlementAsync(refund, cancellationToken);
+        }
+        else if (refund.Status != RefundStatus.Succeeded
+            || refund.ProviderRefundId != command.ProviderRefundId.Trim())
         {
             throw new AppException(PaymentErrors.InvalidRefundState);
         }
-
-        refund.MarkSucceeded(command.ProviderRefundId);
-
-        await _refundRepository.SaveChangesAsync(cancellationToken);
 
         return new CompleteRefundResult(
             refund.Id,

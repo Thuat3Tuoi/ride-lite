@@ -17,8 +17,9 @@ namespace Payment.Presentation.Controllers;
 public sealed class LedgerEntriesController : ControllerBase
 {
     [HttpPost("payment-ledger-entries")]
-    [ProducesResponseType(typeof(CreatePaymentLedgerEntryResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(CreatePaymentLedgerEntryResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<CreatePaymentLedgerEntryResponse>> CreatePaymentEntry(
         [FromBody] CreatePaymentLedgerEntryRequest request,
@@ -45,12 +46,13 @@ public sealed class LedgerEntriesController : ControllerBase
             result.CreatedAt
         );
 
-        return StatusCode(StatusCodes.Status201Created, response);
+        return Ok(response);
     }
 
     [HttpPost("refund-ledger-entries")]
-    [ProducesResponseType(typeof(CreateRefundLedgerEntryResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(CreateRefundLedgerEntryResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<CreateRefundLedgerEntryResponse>> CreateRefundEntry(
         [FromBody] CreateRefundLedgerEntryRequest request,
@@ -79,7 +81,7 @@ public sealed class LedgerEntriesController : ControllerBase
             result.CreatedAt
         );
 
-        return StatusCode(StatusCodes.Status201Created, response);
+        return Ok(response);
     }
 
     [HttpGet("payment-ledger-entries")]

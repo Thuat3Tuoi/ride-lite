@@ -19,6 +19,25 @@ public sealed class LedgerEntry
 
     private LedgerEntry() { }
 
+    public static string PaymentReference(long paymentId) => $"PAYMENT:{paymentId}";
+
+    public static string RefundReference(long refundId) => $"REFUND:{refundId}";
+
+    public static LedgerEntry CreatePaymentEntry(Payment payment)
+    {
+        var debitAccount = payment.PaymentMethod is PaymentMethodCodes.Cash or "CASH_INTERNAL"
+            ? "CASH_CLEARING"
+            : payment.ProviderCode == PaymentMethodCodes.SePayProvider ? "SEPAY_CLEARING" : "PAYMENT_CLEARING";
+
+        return CreatePaymentEntry(payment.Id, payment.Amount, debitAccount, "TRIP_REVENUE");
+    }
+
+    public static LedgerEntry CreateRefundEntry(Refund refund, LedgerEntry collection)
+    {
+        return CreateRefundEntry(
+            refund.PaymentId, refund.Id, refund.Amount, collection.CreditAccount, collection.DebitAccount);
+    }
+
     public static LedgerEntry CreatePaymentEntry(
         long paymentId,
         decimal amount,
@@ -29,7 +48,7 @@ public sealed class LedgerEntry
             paymentId: paymentId,
             refundId: null,
             entryType: LedgerEntryType.Payment,
-            entryRef: $"PAYMENT:{paymentId}",
+            entryRef: PaymentReference(paymentId),
             debitAccount: debitAccount,
             creditAccount: creditAccount,
             amount: amount);
@@ -46,7 +65,7 @@ public sealed class LedgerEntry
             paymentId: paymentId,
             refundId: refundId,
             entryType: LedgerEntryType.Refund,
-            entryRef: $"REFUND:{refundId}",
+            entryRef: RefundReference(refundId),
             debitAccount: debitAccount,
             creditAccount: creditAccount,
             amount: amount);
@@ -91,6 +110,9 @@ public sealed class LedgerEntry
 
         if (creditAccount.Length > 50)
             throw new ArgumentException("Credit account cannot exceed 50 characters.");
+
+        if (string.Equals(debitAccount, creditAccount, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Debit and credit accounts must be different.");
 
         if (amount <= 0)
             throw new ArgumentException("Ledger entry amount must be greater than zero.");

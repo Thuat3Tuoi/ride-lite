@@ -51,5 +51,8 @@ public sealed class FakeRefundRepository : IRefundRepository
         Saved = true;
         return Task.CompletedTask;
     }
+
+    public Task SaveSettlementAsync(Refund refund, CancellationToken cancellationToken = default)
+        => SaveChangesAsync(cancellationToken);
 }
 

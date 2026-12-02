@@ -85,8 +85,10 @@ public sealed class Refund
 
         ProviderRefundId = providerRefundId;
         Status = RefundStatus.Succeeded;
-        RefundedAt = DateTimeOffset.UtcNow;
-        UpdatedAt = DateTimeOffset.UtcNow;
+        var now = DateTimeOffset.UtcNow;
+        var persistedTime = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
+        RefundedAt = persistedTime;
+        UpdatedAt = persistedTime;
     }
 
     public void MarkFailed()

@@ -8,7 +8,9 @@ public sealed class LedgerEntryConfiguration : IEntityTypeConfiguration<LedgerEn
 {
     public void Configure(EntityTypeBuilder<LedgerEntry> builder)
     {
-        builder.ToTable("ledger_entries");
+        builder.ToTable("ledger_entries", table => table.HasCheckConstraint(
+            "CK_ledger_entries_DistinctAccounts",
+            """upper(trim("DebitAccount")) <> upper(trim("CreditAccount"))"""));
 
         builder.HasKey(l => l.Id);
         builder.Property(l => l.Id)
@@ -46,7 +48,8 @@ public sealed class LedgerEntryConfiguration : IEntityTypeConfiguration<LedgerEn
 
         builder.HasIndex(l => l.PaymentId);
         builder.HasIndex(l => l.RefundId);
-        builder.HasIndex(l => l.EntryRef);
+        builder.HasIndex(l => l.EntryRef)
+            .IsUnique();
 
         builder.HasOne(l => l.Payment)
             .WithMany()

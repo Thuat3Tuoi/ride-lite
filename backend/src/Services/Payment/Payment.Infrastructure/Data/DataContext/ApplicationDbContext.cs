@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Payment.Domain.Entities;
 using PaymentEntity = Payment.Domain.Entities.Payment;
 
@@ -14,6 +15,31 @@ public sealed class ApplicationDbContext : DbContext
     public DbSet<PaymentEntity> Payments => Set<PaymentEntity>();
     public DbSet<Refund> Refunds => Set<Refund>();
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
+
+    internal async Task<bool> TrySaveSettlementAsync<TEntity>(
+        TEntity settlement,
+        LedgerEntry posting,
+        Func<TEntity, bool> matchesConfirmation,
+        CancellationToken cancellationToken) where TEntity : class
+    {
+        LedgerEntries.Add(posting);
+        try
+        {
+            // EF writes the status and posting in the same database transaction.
+            await SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException
+            || exception.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_ledger_entries_EntryRef" })
+        {
+            // An identical confirmation may have committed while this request was saving.
+            Entry(posting).State = EntityState.Detached;
+            var trackedSettlement = Entry(settlement);
+            await trackedSettlement.ReloadAsync(cancellationToken);
+            return trackedSettlement.State != EntityState.Detached && matchesConfirmation(settlement);
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

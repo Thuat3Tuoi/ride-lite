@@ -30,4 +30,8 @@ public interface IPaymentRepository
 
     Task SaveChangesAsync(
         CancellationToken cancellationToken = default);
+
+    Task SaveSettlementAsync(
+        PaymentEntity payment,
+        CancellationToken cancellationToken = default);
 }

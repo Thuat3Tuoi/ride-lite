@@ -53,7 +53,7 @@ public sealed class CheckoutSettlement(IPaymentRepository payments, IPaymentTrip
         if (payment.Status is PaymentStatus.Pending or PaymentStatus.Processing)
         {
             payment.MarkSucceeded(receipt);
-            await payments.SaveChangesAsync(cancellationToken);
+            await payments.SaveSettlementAsync(payment, cancellationToken);
         }
         else if (payment.Status != PaymentStatus.Succeeded || payment.ProviderTransactionId != receipt)
         {

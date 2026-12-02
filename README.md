@@ -74,7 +74,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Với volume PostgreSQL đã có dữ liệu, áp dụng migration Trip ở bước 3 trước khi chạy phiên bản mới. Khi chạy migration từ máy host, đặt `ConnectionStrings__Database` tới database `ridelite_trip` qua cổng PostgreSQL đã ánh xạ trong Compose.
+Với volume PostgreSQL đã có dữ liệu, áp dụng migration Trip và Payment ở mục 5, bước 3 trước khi chạy phiên bản mới. Khi chạy từ máy host, đặt `ConnectionStrings__Database` tới database tương ứng qua cổng PostgreSQL đã ánh xạ trong Compose.
 
 ---
 
@@ -155,7 +155,7 @@ dotnet run --project src/Gateway/ApiGateway/ApiGateway.csproj --launch-profile h
 
 ## 7. Thanh toán tiền mặt và SePay Payment Gateway Sandbox
 
-Áp dụng [migration Payment ở mục 5, bước 3](#bước-3-áp-dụng-migration-vào-cơ-sở-dữ-liệu) cho database đã có, đến `DropPaymentCatalog`. API `GET /api/payment-methods` trả về danh sách cố định để khách chọn trực tiếp.
+Áp dụng [migration Payment ở mục 5, bước 3](#bước-3-áp-dụng-migration-vào-cơ-sở-dữ-liệu) cho database đã có, đến `ReconcileSettlementLedger`. API `GET /api/payment-methods` trả về danh sách cố định để khách chọn trực tiếp.
 
 | Phương thức | Mã gửi trong `paymentMethod` |
 | --- | --- |
@@ -190,7 +190,11 @@ API `cancel` của Payment hỗ trợ hủy giao dịch tiền mặt đang chờ
 
 Chuyến cũ đã ở `PAYMENT_PENDING` trước migration có thể tiếp tục qua `POST /api/payments` với `tripId`, `paymentMethod` và `amount` bằng cước chuyến.
 
-API hoàn tiền yêu cầu giao dịch gốc ở `Succeeded` và số tiền còn đủ sau khi trừ các khoản hoàn đang chờ, đang xử lý hoặc đã thành công. Hồ sơ hoàn tiền và bút toán sử dụng các API nghiệp vụ riêng. Việc chuyển tiền hoàn qua SePay và ghi sổ tự động chưa được tích hợp.
+API hoàn tiền yêu cầu giao dịch gốc ở `Succeeded` và số tiền còn đủ sau khi trừ các khoản hoàn đang chờ, đang xử lý hoặc đã thành công. Khi xác nhận thu hoặc gọi `POST /api/refunds/{id}/complete` với mã biên nhận hoàn, Payment lưu trạng thái và bút toán trong cùng một transaction. Bút toán hoàn dùng số tiền của hồ sơ hoàn và đảo cặp tài khoản của bút toán thu gốc. Việc chuyển tiền hoàn qua SePay vẫn do bên vận hành thực hiện.
+
+Tra cứu bằng `GET /api/payment-ledger-entries?paymentId={id}` hoặc `GET /api/refund-ledger-entries?refundId={id}`. Hai API POST sổ cái cũ trả `200` cùng bút toán đã ghi nếu số tiền, tài khoản và tham chiếu khớp. Nếu chưa có bút toán, API trả `404`. Nếu thông tin khác với bút toán đã ghi, API trả `409`.
+
+Khi nâng cấp database đã có dữ liệu, dừng các tiến trình ghi vào Payment trước khi áp dụng `ReconcileSettlementLedger`. Migration giữ ID nhỏ nhất của các bút toán trùng khớp, bổ sung bút toán từ các giao dịch thành công có biên nhận và tạo unique index cho `EntryRef`. Nếu gặp số tiền hoặc tài khoản mâu thuẫn, migration trả mã `PAYMENT:<id>` hay `REFUND:<id>` và hoàn tác toàn bộ. Đối chiếu mã đó với biên nhận trước khi chạy lại migration.
 
 Trong **Cổng thanh toán → Cấu hình → IPN** của Sandbox, chọn kiểu xác thực **Secret Key** và đặt IPN URL là `https://<gateway>/api/payment-notifications/sepay`. Khóa tại đây được gửi qua `X-Secret-Key`. Tham khảo [SePay Sandbox](https://developer.sepay.vn/vi/cong-thanh-toan/sandbox) và [IPN Cổng thanh toán](https://developer.sepay.vn/vi/cong-thanh-toan/IPN).
 

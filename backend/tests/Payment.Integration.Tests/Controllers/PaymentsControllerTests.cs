@@ -288,12 +288,19 @@ public sealed class PaymentsControllerTests
         Assert.Equal(PaymentStatus.Succeeded.ToString(), completeResult.Status);
         Assert.Equal("TXN_VNPOST_001", completeResult.ProviderTransactionId);
 
+        using var replay = await client.PostAsJsonAsync($"/payments/{created.Id}/complete", completeRequest);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal(completeResult, await replay.Content.ReadFromJsonAsync<CompletePaymentResponse>());
+
         // Database verified
         var payment = await db.Payments.FindAsync(created.Id);
         Assert.NotNull(payment);
         Assert.Equal(PaymentStatus.Succeeded, payment.Status);
         Assert.Equal("TXN_VNPOST_001", payment.ProviderTransactionId);
         Assert.NotNull(payment.PaidAt);
+        var entry = await db.LedgerEntries.SingleAsync();
+        Assert.Equal(created.Id, entry.PaymentId);
+        Assert.Equal(80000m, entry.Amount);
     }
 
     [Fact]

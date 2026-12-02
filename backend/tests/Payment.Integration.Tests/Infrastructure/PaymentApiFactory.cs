@@ -15,10 +15,13 @@ namespace Payment.Integration.Tests.Infrastructure;
 public sealed class PaymentApiFactory : WebApplicationFactory<Program>
 {
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly bool _enableSePay;
+    internal const string IpnSecret = "integration-ipn-secret";
     public FakeEmailSender EmailSender { get; } = new();
 
-    public PaymentApiFactory()
+    public PaymentApiFactory(bool enableSePay = false)
     {
+        _enableSePay = enableSePay;
         _connection.Open();
     }
 
@@ -41,6 +44,17 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<IEmailSender>();
             services.AddSingleton<IEmailSender>(EmailSender);
             services.AddSingleton<IPaymentTripClient, FakeTripClient>();
+            if (_enableSePay)
+            {
+                services.RemoveAll<CheckoutOptions>();
+                services.AddSingleton(new CheckoutOptions
+                {
+                    MerchantId = "integration-merchant",
+                    MerchantSecretKey = "integration-merchant-secret",
+                    IpnSecretKey = IpnSecret,
+                    PublicBaseUrl = "https://ridelite.example.test"
+                });
+            }
         });
     }
 
@@ -69,6 +83,7 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
             [101] = 60000m,
             [102] = 45000m,
             [104] = 30000m,
+            [105] = 37881m,
             [200] = 100000m
         };
 

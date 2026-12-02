@@ -28,46 +28,30 @@ public sealed class LedgerEntryRepository : ILedgerEntryRepository
         long paymentId,
         CancellationToken cancellationToken = default)
     {
-        return await _context.LedgerEntries
+        var entries = await _context.LedgerEntries
             .Where(l => l.PaymentId == paymentId)
-            .OrderByDescending(l => l.CreatedAt)
             .ToListAsync(cancellationToken);
+
+        return entries.OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id).ToList();
     }
 
     public async Task<IReadOnlyList<LedgerEntry>> GetByRefundIdAsync(
         long refundId,
         CancellationToken cancellationToken = default)
     {
-        return await _context.LedgerEntries
+        var entries = await _context.LedgerEntries
             .Where(l => l.RefundId == refundId)
-            .OrderByDescending(l => l.CreatedAt)
             .ToListAsync(cancellationToken);
+
+        return entries.OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id).ToList();
     }
 
-    public async Task<bool> ExistsByEntryRefAsync(
+    public Task<LedgerEntry?> GetByEntryRefAsync(
         string entryRef,
         CancellationToken cancellationToken = default)
     {
-        return await _context.LedgerEntries.AnyAsync(
+        return _context.LedgerEntries.SingleOrDefaultAsync(
             l => l.EntryRef == entryRef,
-            cancellationToken
-        );
-    }
-
-    public async Task AddAsync(
-        LedgerEntry ledgerEntry,
-        CancellationToken cancellationToken = default)
-    {
-        await _context.LedgerEntries.AddAsync(
-            ledgerEntry,
-            cancellationToken
-        );
-    }
-
-    public async Task SaveChangesAsync(
-        CancellationToken cancellationToken = default)
-    {
-        await _context.SaveChangesAsync(
             cancellationToken
         );
     }

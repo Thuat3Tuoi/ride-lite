@@ -51,5 +51,8 @@ public sealed class FakePaymentRepository : IPaymentRepository
         Saved = true;
         return Task.CompletedTask;
     }
+
+    public Task SaveSettlementAsync(PaymentEntity payment, CancellationToken cancellationToken = default)
+        => SaveChangesAsync(cancellationToken);
 }
 

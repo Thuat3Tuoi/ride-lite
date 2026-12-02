@@ -65,13 +65,17 @@ namespace Payment.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EntryRef");
+                    b.HasIndex("EntryRef")
+                        .IsUnique();
 
                     b.HasIndex("PaymentId");
 
                     b.HasIndex("RefundId");
 
-                    b.ToTable("ledger_entries", (string)null);
+                    b.ToTable("ledger_entries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ledger_entries_DistinctAccounts", "upper(trim(\"DebitAccount\")) <> upper(trim(\"CreditAccount\"))");
+                        });
                 });
 
             modelBuilder.Entity("Payment.Domain.Entities.Payment", b =>
