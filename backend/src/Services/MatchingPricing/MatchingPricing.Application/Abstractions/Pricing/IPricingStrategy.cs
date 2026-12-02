@@ -9,6 +9,7 @@ public interface IPricingStrategy
 {
     PricingMethod PricingMethod { get; }
 
+    /// <returns>A non-negative fare for non-negative inputs whose calculation fits in a decimal.</returns>
     decimal CalculateTripFare(
         decimal costPerDistance,
         decimal distance,

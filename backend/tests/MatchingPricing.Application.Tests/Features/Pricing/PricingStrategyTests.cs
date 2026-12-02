@@ -17,6 +17,47 @@ public class PricingStrategyTests
         new CalculateDiscountedPriceStrategy()
     ];
 
+    public static TheoryData<PricingMethod, string, decimal, decimal, decimal, decimal, decimal, decimal>
+        NonNegativeFareCases()
+    {
+        var cases = new TheoryData<PricingMethod, string, decimal, decimal, decimal, decimal, decimal, decimal>();
+        foreach (var method in Enum.GetValues<PricingMethod>())
+        {
+            cases.Add(method, "All inputs zero", 0m, 0m, 0m, 0m, 0m, 0m);
+            cases.Add(method, "Zero distance and time", 10_000m, 0m, 1_000m, 0m, 0m, 0.1m);
+            cases.Add(method, "Zero distance", 10_000m, 0m, 1_000m, 10m, 0m, 0.1m);
+            cases.Add(method, "Zero time", 10_000m, 5m, 1_000m, 0m, 0m, 0.1m);
+            cases.Add(method, "Zero unit rates", 0m, 5m, 0m, 10m, 0m, 0.1m);
+            cases.Add(method, "Fee only", 0m, 0m, 0m, 0m, 5_000m, 0.1m);
+            cases.Add(method, "Smallest positive distance", 1m, 0.0000000000000000000000000001m, 0m, 0m, 0m, 0m);
+            cases.Add(method, "Half-unit fare before strategy adjustments", 1m, 0.5m, 0m, 0m, 0m, 0m);
+            cases.Add(method, "Large base fare", decimal.MaxValue / 2m, 1m, 0m, 0m, 0m, 0m);
+            cases.Add(method, "Largest tax factor", 0m, 0m, 0m, 0m, 1m, decimal.MaxValue - 1m);
+        }
+
+        return cases;
+    }
+
+    [Theory]
+    [MemberData(nameof(NonNegativeFareCases))]
+    public void Strategy_ReturnsNonNegativeFareForValidBoundaryInputs(
+        PricingMethod method,
+        string boundary,
+        decimal costPerDistance,
+        decimal distance,
+        decimal costPerTime,
+        decimal estimatedTime,
+        decimal additionalFee,
+        decimal taxRate)
+    {
+        var factory = new PricingStrategyFactory(_strategies);
+        var strategy = factory.GetPricingStrategy(method);
+
+        var fare = strategy.CalculateTripFare(costPerDistance, distance, costPerTime, estimatedTime, additionalFee, taxRate);
+
+        Assert.True(fare >= 0m, $"{method} returned {fare} for {boundary}.");
+    }
+
     [Fact]
     public void Factory_ShouldResolveAllRegisteredStrategies()
     {
