@@ -1,6 +1,8 @@
 using BuildingBlocks.SharedKernel.Exceptions;
+using Payment.Application.Features.Checkout;
 using Payment.Application.Features.Payment.Commands.CreatePayment;
 using Payment.Application.Tests.Fakes;
+using Payment.Domain.Enumerators;
 using Payment.Domain.Errors;
 using Xunit;
 using PaymentEntity = Payment.Domain.Entities.Payment;
@@ -9,6 +11,66 @@ namespace Payment.Application.Tests.Features.Payment;
 
 public sealed class CreatePaymentHandlerTests
 {
+    private static readonly CheckoutOptions SePayOptions = new()
+    {
+        MerchantId = "test-merchant",
+        MerchantSecretKey = "test-merchant-secret",
+        IpnSecretKey = "test-ipn-secret",
+        PublicBaseUrl = "https://example.test"
+    };
+
+    [Theory]
+    [InlineData(" cash ", PaymentMethodCodes.Cash, PaymentMethodCodes.Cash)]
+    [InlineData(" bank_transfer ", PaymentMethodCodes.BankTransfer, PaymentMethodCodes.SePayProvider)]
+    [InlineData(" card ", PaymentMethodCodes.Card, PaymentMethodCodes.SePayProvider)]
+    [InlineData(" napas_bank_transfer ", PaymentMethodCodes.NapasBankTransfer, PaymentMethodCodes.SePayProvider)]
+    public async Task CreateCheckout_UsesTheSelectedMethodForCommandAndTripEvent(
+        string input, string code, string provider)
+    {
+        var repository = new FakePaymentRepository();
+        var handler = FakeCheckoutDependencies.CreateHandler(repository, SePayOptions);
+
+        var created = await handler.HandleAsync(new CreatePaymentCommand(100, input, 50000m));
+        var automatic = await handler.OpenTripCheckoutAsync(101, Guid.NewGuid(), code, 50000m, default);
+
+        Assert.Equal(2, repository.Payments.Count);
+        Assert.Equal(provider == PaymentMethodCodes.SePayProvider, created.HasOnlineCheckout);
+        Assert.Equal(automatic.Id, repository.Payments[1].Id);
+        Assert.All(repository.Payments, payment =>
+        {
+            Assert.Equal(code, payment.PaymentMethod);
+            Assert.Equal(provider, payment.ProviderCode);
+            Assert.True(payment.IsTripCheckout);
+            if (provider == PaymentMethodCodes.SePayProvider)
+            {
+                Assert.StartsWith("RID-", payment.InvoiceNumber);
+            }
+            else
+            {
+                Assert.Null(payment.InvoiceNumber);
+            }
+        });
+    }
+
+    [Fact]
+    public async Task OpenTripCheckout_WithoutSePayConfig_ReusesExistingCheckoutButRejectsNewOne()
+    {
+        var repository = new FakePaymentRepository();
+        var configured = FakeCheckoutDependencies.CreateHandler(repository, SePayOptions);
+        var attemptId = Guid.NewGuid();
+        var existing = await configured.OpenTripCheckoutAsync(100, attemptId, PaymentMethodCodes.Card, 50000m, default);
+
+        var disabled = FakeCheckoutDependencies.CreateHandler(repository);
+        var retried = await disabled.OpenTripCheckoutAsync(100, attemptId, PaymentMethodCodes.Card, 50000m, default);
+        var failure = await Assert.ThrowsAsync<AppException>(() =>
+            disabled.OpenTripCheckoutAsync(101, Guid.NewGuid(), PaymentMethodCodes.Card, 50000m, default));
+
+        Assert.Equal(existing.Id, retried.Id);
+        Assert.Equal(existing.InvoiceNumber, retried.InvoiceNumber);
+        Assert.Equal(PaymentErrors.CheckoutUnavailable, failure.Error);
+        Assert.Single(repository.Payments);
+    }
+
     [Fact]
     public async Task Create_ValidPayment_ShouldSavePayment()
     {

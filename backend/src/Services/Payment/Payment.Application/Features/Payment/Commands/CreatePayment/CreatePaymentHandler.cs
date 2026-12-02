@@ -11,7 +11,7 @@ namespace Payment.Application.Features.Payment.Commands.CreatePayment;
 public sealed class CreatePaymentHandler(
     IPaymentRepository paymentRepository,
     IPaymentTripClient tripClient,
-    CheckoutOptions checkoutOptions
+    PaymentMethodFactory paymentMethods
 ) : ICommandHandler<CreatePaymentCommand, CreatePaymentResult>
 {
     internal const string TripCheckoutKeyPrefix = "trip-checkout-";
@@ -20,7 +20,8 @@ public sealed class CreatePaymentHandler(
         CreatePaymentCommand command,
         CancellationToken cancellationToken = default)
     {
-        var payment = CreateCheckout(command);
+        var method = paymentMethods.Create(command.PaymentMethod);
+        var payment = method.CreateCheckout(command.TripId, command.Amount, command.IdempotencyKey);
 
         // 2. Kiểm tra trùng idempotency key (nếu có)
         if (!string.IsNullOrWhiteSpace(payment.IdempotencyKey))
@@ -78,7 +79,7 @@ public sealed class CreatePaymentHandler(
             return existing;
         }
 
-        var payment = CreateCheckout(new CreatePaymentCommand(tripId, method, amount, key));
+        var payment = paymentMethods.Create(method).CreateCheckout(tripId, amount, key);
         if (payment.InvoiceNumber is not null && amount != decimal.Truncate(amount))
         {
             throw new AppException(PaymentErrors.InvalidAmount);
@@ -86,26 +87,6 @@ public sealed class CreatePaymentHandler(
 
         await paymentRepository.AddAsync(payment, cancellationToken);
         await paymentRepository.SaveChangesAsync(cancellationToken);
-        return payment;
-    }
-
-    private PaymentEntity CreateCheckout(CreatePaymentCommand command)
-    {
-        var method = command.PaymentMethod?.Trim().ToUpperInvariant();
-        if (!PaymentMethodCodes.IsSupported(method))
-        {
-            throw new AppException(PaymentErrors.PaymentMethodUnsupported);
-        }
-
-        var usesSePay = PaymentMethodCodes.IsOnline(method);
-        if (usesSePay && !checkoutOptions.SePayEnabled)
-        {
-            throw new AppException(PaymentErrors.CheckoutUnavailable);
-        }
-
-        var payment = PaymentEntity.Create(command.TripId, method!, command.Amount, command.IdempotencyKey,
-            usesSePay ? PaymentMethodCodes.SePayProvider : PaymentMethodCodes.Cash);
-        payment.ConfigureTripCheckout(usesSePay ? $"RID-{Guid.NewGuid():N}" : null);
         return payment;
     }
 }

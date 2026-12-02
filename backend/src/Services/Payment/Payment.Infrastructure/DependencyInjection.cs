@@ -48,6 +48,7 @@ public static class DependencyInjection
         services.AddScoped<ITripPaymentSyncRepository, TripPaymentSyncRepository>();
 
         services.AddSingleton(configuration.GetSection("Checkout").Get<CheckoutOptions>() ?? new CheckoutOptions());
+        services.AddSingleton<PaymentMethodFactory>();
         services.AddScoped<CheckoutSettlement>();
 
         // Email configuration
