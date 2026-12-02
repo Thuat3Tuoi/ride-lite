@@ -1,6 +1,7 @@
 using BuildingBlocks.SharedKernel.Exceptions;
 using BuildingBlocks.SharedKernel.Retry;
 using Trip.Application.Features.Checkout;
+using Trip.Application.Features.DriverRelease;
 using Trip.Application.Features.Trip.Commands.CancelTrip;
 using Trip.Application.Features.Trip.Commands.ConfirmTripQuote;
 using Trip.Application.Features.Trip.Commands.DropOffTrip;
@@ -254,7 +255,8 @@ public class PaymentLifecycleHandlerTests
         var trip = await CreateAndStartTripAsync();
         trip.DropOff();
         trip.MarkPaymentSuccessful(99L);
-        var handler = new CancelTripHandler(_tripRepo);
+        var delivery = new DriverReleaseDelivery(_tripRepo, _serviceClients, new RetryExecutor(new RetryOptions(), _clock));
+        var handler = new CancelTripHandler(_tripRepo, delivery);
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new CancelTripCommand(trip.Id, CancelledBy.RIDER, "Changed mind")));

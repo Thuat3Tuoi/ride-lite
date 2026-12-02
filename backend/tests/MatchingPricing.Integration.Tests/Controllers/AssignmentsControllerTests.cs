@@ -53,6 +53,59 @@ public sealed class AssignmentsControllerTests
     }
 
     [Fact]
+    public async Task ReleaseDriver_OffersNextTripAndIgnoresEarlierTripReplay()
+    {
+        using var tripService = new SearchingTripService();
+        using var factory = new MatchingPricingApiFactory(tripService);
+        using var client = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
+        var driverId = await CreateAvailableDriverAsync(client, "0908000021");
+        using var location = await client.PostAsJsonAsync($"/drivers/{driverId}/location",
+            new UpdateDriverLocationRequest(10.77m, 106.69m));
+        location.EnsureSuccessStatusCode();
+
+        async Task OfferAndAcceptAsync(long tripId)
+        {
+            using var dispatch = await client.PostAsync($"/internal/dispatch/{tripId}", null);
+            Assert.Equal(HttpStatusCode.NoContent, dispatch.StatusCode);
+            var offers = await client.GetFromJsonAsync<DriverAssignmentResponse[]>($"/assignments?tripId={tripId}");
+            var offer = Assert.Single(offers!);
+            Assert.Equal(driverId, offer.DriverId);
+            using var accept = await client.PostAsJsonAsync($"/assignments/{offer.Id}/accept",
+                new AcceptAssignmentRequest(driverId));
+            Assert.Equal(HttpStatusCode.OK, accept.StatusCode);
+        }
+
+        const long tripA = 4201;
+        const long tripB = 4202;
+        await OfferAndAcceptAsync(tripA);
+
+        using var manualOverride = await client.PostAsJsonAsync($"/drivers/{driverId}/status",
+            new UpdateDriverStatusRequest(DriverStatus.available));
+        Assert.Equal(HttpStatusCode.Conflict, manualOverride.StatusCode);
+        using var releaseA = await client.PostAsync($"/internal/dispatch/{tripA}/release-driver", null);
+        Assert.Equal(HttpStatusCode.NoContent, releaseA.StatusCode);
+        Assert.Equal("available", (await client.GetFromJsonAsync<DriverResponse>($"/drivers/{driverId}"))!.Status);
+
+        await OfferAndAcceptAsync(tripB);
+        var busyOnB = await client.GetFromJsonAsync<DriverResponse>($"/drivers/{driverId}");
+        Assert.Equal("busy", busyOnB!.Status);
+
+        using var delayed = await client.PostAsync($"/internal/dispatch/{tripA}/release-driver", null);
+        Assert.Equal(HttpStatusCode.NoContent, delayed.StatusCode);
+        Assert.Equal(busyOnB, await client.GetFromJsonAsync<DriverResponse>($"/drivers/{driverId}"));
+
+        using var unauthorized = new HttpRequestMessage(HttpMethod.Post, $"/internal/dispatch/{tripB}/release-driver");
+        unauthorized.Headers.Add("X-Integration-Test-Actor", $"driver:{driverId}");
+        using var forbidden = await client.SendAsync(unauthorized);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+
+        using var releaseB = await client.PostAsync($"/internal/dispatch/{tripB}/release-driver", null);
+        Assert.Equal(HttpStatusCode.NoContent, releaseB.StatusCode);
+        Assert.Equal("available", (await client.GetFromJsonAsync<DriverResponse>($"/drivers/{driverId}"))!.Status);
+    }
+
+    [Fact]
     public async Task CreateAssignment_ThenReject_SetsStatusRejected()
     {
         using var factory = new MatchingPricingApiFactory();
@@ -215,7 +268,12 @@ public sealed class AssignmentsControllerTests
                 });
             }
 
-            Assert.EndsWith("/no-driver", request.RequestUri!.AbsolutePath);
+            if (request.RequestUri!.AbsolutePath.EndsWith("/accept-driver", StringComparison.Ordinal))
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            }
+
+            Assert.EndsWith("/no-driver", request.RequestUri.AbsolutePath);
             if (FailNextNoDriver)
             {
                 FailNextNoDriver = false;

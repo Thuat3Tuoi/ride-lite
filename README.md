@@ -74,7 +74,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Với volume PostgreSQL đã có dữ liệu, áp dụng migration Trip và Payment ở mục 5, bước 3 trước khi chạy phiên bản mới. Khi chạy từ máy host, đặt `ConnectionStrings__Database` tới database tương ứng qua cổng PostgreSQL đã ánh xạ trong Compose.
+Với volume PostgreSQL đã có dữ liệu, áp dụng migration của ba dịch vụ ở mục 5, bước 3 trước khi chạy phiên bản mới. Khi chạy từ máy host, đặt `ConnectionStrings__Database` tới database tương ứng qua cổng PostgreSQL đã ánh xạ trong Compose.
 
 ---
 
@@ -87,6 +87,8 @@ CREATE DATABASE ridelite_trip;
 CREATE DATABASE ridelite_matching_pricing;
 CREATE DATABASE ridelite_payment;
 ```
+Kết nối vào `ridelite_matching_pricing` và chạy `CREATE EXTENSION IF NOT EXISTS postgis;` trước khi áp dụng migration.
+
 *(Nếu dùng mật khẩu khác, hãy cập nhật lại `ConnectionStrings:Database` trong `appsettings.json` của từng service).*
 
 ### Bước 2: Khôi phục công cụ và gói phụ thuộc
@@ -185,6 +187,14 @@ Khi chạy trực tiếp với cổng khác mặc định, đặt `Services__Mat
 4. Với **QR ngân hàng**, **Thẻ quốc tế** hoặc **QR NAPAS**, gửi `GET` tới `checkoutUrl` kèm `Authorization: Bearer <access_token>`. Khi thử thủ công, dùng request **Xem form checkout SePay** trong Postman, lưu response thành tệp HTML và mở bằng trình duyệt để gửi form tới SePay Sandbox.
 5. SePay chuyển trình duyệt về `/api/payments/checkout-return`. Kiểm tra kết quả bằng `GET /api/payments/{id}` kèm Bearer. Payment Service ghi nhận thành công khi nhận IPN `ORDER_PAID` hợp lệ và đối chiếu đúng mã hóa đơn, phương thức, số tiền và tiền tệ. Nếu trạng thái còn `Pending`, gửi lại yêu cầu tra cứu sau khi IPN được gửi tới.
 6. Khi xác nhận thành công, Payment ghi bút toán và lưu công việc đồng bộ `mark-paid` trong cùng transaction. Xác nhận thu vẫn trả thành công nếu Trip đang gián đoạn. Chỉ khi Trip có trạng thái `PAID` cùng ID thanh toán hợp lệ, client mới gọi `POST /api/trips/{id}/complete` để kết thúc chuyến.
+
+### Tài xế nhận cuốc tiếp theo
+
+Matching giữ tài xế ở `busy` theo `tripId` từ lúc nhận cuốc đến khi Trip lưu `COMPLETED` hoặc `CANCELLED` theo quy tắc hủy hiện hành. Sau khi lưu, Trip gửi `tripId` nội bộ. Matching chỉ đưa tài xế về `available` nếu chuyến được báo vẫn là chuyến hiện tại của tài xế. Tài xế xuất hiện lại trong kết quả tìm cuốc khi đáp ứng điều kiện vị trí hiện hành.
+
+Nếu Matching gián đoạn, Trip giữ thông báo trong database để worker gửi lại. Có thể đặt số lượt tối đa qua `DriverReleaseRetry__MaxAttempts` (mặc định 5). Gọi lại `POST /api/trips/{id}/complete` sau khi hết lượt để thử gửi lại cho cùng chuyến.
+
+Với database đã có dữ liệu, áp dụng `TrackActiveDriverTrip` trên Matching trước khi chạy worker của Trip với migration `QueueTripDriverRelease`. Với tài xế cũ đang `busy`, Matching dùng lượt nhận cuốc gần nhất để điền chuyến hiện tại. Trip xếp thông báo cho các chuyến cũ đã đóng hoặc đã hủy có tài xế.
 
 ### Retry Payment–Trip
 

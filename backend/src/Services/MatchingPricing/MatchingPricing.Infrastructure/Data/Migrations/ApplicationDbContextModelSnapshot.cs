@@ -32,6 +32,10 @@ namespace MatchingPricing.Infrastructure.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<long?>("ActiveTripId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -81,7 +85,10 @@ namespace MatchingPricing.Infrastructure.Data.Migrations
 
                     b.HasIndex("Status");
 
-                    b.ToTable("drivers", (string)null);
+                    b.ToTable("drivers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_drivers_active_trip", "\"ActiveTripId\" IS NULL OR (\"Status\" = 'busy' AND \"ActiveTripId\" > 0)");
+                        });
                 });
 
             modelBuilder.Entity("MatchingPricing.Domain.Entities.DriverAssignment", b =>

@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using BuildingBlocks.SharedKernel.Exceptions;
+using BuildingBlocks.SharedKernel.Retry;
 using Trip.Application.Abstractions.Pricing;
 using Trip.Domain.Errors;
 
@@ -46,6 +47,23 @@ public sealed class MatchingPricingClient(HttpClient client) : IPricingService, 
         catch (Exception exception) when (IsServiceUnavailable(exception, cancellationToken))
         {
             throw new AppException(TripErrors.MatchingPricingUnavailable);
+        }
+    }
+
+    public async Task ReleaseDriverAsync(long tripId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await client.PostAsync($"internal/dispatch/{tripId}/release-driver", null, cancellationToken);
+            response.EnsureSuccessStatusCode();
+        }
+        catch (Exception exception) when (RetryHttp.IsTemporary(exception, cancellationToken))
+        {
+            throw new AppException(TripErrors.MatchingPricingUnavailable);
+        }
+        catch (HttpRequestException)
+        {
+            throw new AppException(TripErrors.DriverReleaseRejected);
         }
     }
 

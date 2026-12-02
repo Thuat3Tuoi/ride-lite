@@ -48,7 +48,6 @@ public sealed class DriverAssignmentRepository : IDriverAssignmentRepository
         CancellationToken cancellationToken = default)
     {
         return await _context.DriverAssignments
-            .Include(a => a.Driver)
             .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
     }
 
@@ -79,7 +78,6 @@ public sealed class DriverAssignmentRepository : IDriverAssignmentRepository
         CancellationToken cancellationToken = default)
     {
         return await _context.DriverAssignments
-            .Include(a => a.Driver)
             .FirstOrDefaultAsync(a => a.TripId == tripId && a.Status == AssignmentStatus.ACCEPTED, cancellationToken);
     }
 

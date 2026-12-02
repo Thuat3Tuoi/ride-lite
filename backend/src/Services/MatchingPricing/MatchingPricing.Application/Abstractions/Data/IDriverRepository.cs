@@ -8,6 +8,8 @@ public interface IDriverRepository
         long id,
         CancellationToken cancellationToken = default);
 
+    Task<Driver?> GetForUpdateAsync(long id, CancellationToken cancellationToken);
+
     Task<Driver?> GetByPhoneNumberAsync(
         string phoneNumber,
         CancellationToken cancellationToken = default);

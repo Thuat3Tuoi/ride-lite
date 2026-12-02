@@ -65,6 +65,9 @@ public static class TripErrors
     public static readonly ErrorCode PaymentCheckoutRejected = new(
         1013, "Payment Service rejected the checkout.", ErrorType.Validation);
 
+    public static readonly ErrorCode DriverReleaseRejected = new(
+        1014, "Matching and Pricing Service rejected the driver release.", ErrorType.Conflict);
+
     // Rider (1020 - 1029)
     public static readonly ErrorCode RiderNotFound = new(
         1020,

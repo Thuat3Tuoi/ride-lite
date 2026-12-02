@@ -26,6 +26,7 @@ public sealed class TripRepository : ITripRepository
         return await _context.Trips
             .Include(t => t.Rider)
             .Include(t => t.CheckoutRetry)
+            .Include(t => t.DriverRelease)
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
     }
 
@@ -111,7 +112,17 @@ public sealed class TripRepository : ITripRepository
             .Take(32)
             .ToArrayAsync(cancellationToken);
 
-    public async Task<bool> SaveCheckoutRetryAsync(CancellationToken cancellationToken)
+    public Task<long[]> GetDueDriverReleaseIdsAsync(DateTime now, CancellationToken cancellationToken) =>
+        _context.Set<TripDriverRelease>()
+            .Where(release => release.NextAttemptAt <= now
+                && (release.Status == RetryStatus.Pending || release.Status == RetryStatus.Running))
+            .OrderBy(release => release.NextAttemptAt)
+            .ThenBy(release => release.TripId)
+            .Select(release => release.TripId)
+            .Take(32)
+            .ToArrayAsync(cancellationToken);
+
+    public async Task<bool> TrySaveRetryAsync(CancellationToken cancellationToken)
     {
         try
         {

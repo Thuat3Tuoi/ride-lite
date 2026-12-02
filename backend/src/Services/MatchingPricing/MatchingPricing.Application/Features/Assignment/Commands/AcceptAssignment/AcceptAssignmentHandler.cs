@@ -71,6 +71,9 @@ public sealed class AcceptAssignmentHandler : ICommandHandler<AcceptAssignmentCo
             throw new AppException(MatchingPricingErrors.TripNotSearching);
         }
 
+        var driver = await _driverRepository.GetForUpdateAsync(assignment.DriverId, cancellationToken)
+            ?? throw new AppException(MatchingPricingErrors.DriverNotFound);
+
         try
         {
             assignment.Accept(alreadyAcceptedByTrip);
@@ -81,14 +84,15 @@ public sealed class AcceptAssignmentHandler : ICommandHandler<AcceptAssignmentCo
             return null;
         }
 
+        if (!driver.TryStartTrip(assignment.TripId))
+        {
+            throw new AppException(MatchingPricingErrors.DriverAvailabilityConflict);
+        }
+
         if (trip is { IsSearching: true })
         {
             await _tripClient.AcceptDriverAsync(assignment.TripId, assignment.DriverId, cancellationToken);
         }
-
-        // Update winning driver to Busy
-        var driver = await _driverRepository.GetByIdAsync(assignment.DriverId, cancellationToken);
-        driver?.SetBusy();
 
         // Cancel other pending offers for this trip
         var otherAssignments = await _assignmentRepository.GetByTripIdAsync(assignment.TripId, cancellationToken);

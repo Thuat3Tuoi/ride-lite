@@ -35,6 +35,12 @@ public static class MatchingPricingErrors
         ErrorType.Validation
     );
 
+    public static readonly ErrorCode DriverAvailabilityConflict = new(
+        3011,
+        "The driver is assigned to a trip or their availability has changed.",
+        ErrorType.Conflict
+    );
+
     // Assignment (3020 - 3039)
     public static readonly ErrorCode AssignmentNotFound = new(
         3020,

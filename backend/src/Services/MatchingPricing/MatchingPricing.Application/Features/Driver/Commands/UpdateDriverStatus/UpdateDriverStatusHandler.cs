@@ -24,7 +24,14 @@ public sealed class UpdateDriverStatusHandler : ICommandHandler<UpdateDriverStat
             throw new AppException(MatchingPricingErrors.DriverNotFound);
         }
 
-        driver.SetStatus(command.Status);
+        try
+        {
+            driver.SetStatus(command.Status);
+        }
+        catch (InvalidOperationException)
+        {
+            throw new AppException(MatchingPricingErrors.DriverAvailabilityConflict);
+        }
         await _driverRepository.SaveChangesAsync(cancellationToken);
 
         return new UpdateDriverStatusResult(

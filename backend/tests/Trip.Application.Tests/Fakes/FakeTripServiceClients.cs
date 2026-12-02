@@ -9,10 +9,17 @@ public sealed class FakeTripServiceClients : ITripMatchingClient, ITripPaymentCl
 {
     public List<(long TripId, string PaymentMethod, decimal Amount, Guid AttemptId)> CheckoutCalls { get; } = [];
     public List<string> MethodLookups { get; } = [];
+    public List<long> DriverReleases { get; } = [];
     public bool PaymentMethodAvailable { get; set; } = true;
     public bool PaymentUnavailable { get; set; }
 
     public Task StartMatchingAsync(long tripId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task ReleaseDriverAsync(long tripId, CancellationToken cancellationToken)
+    {
+        DriverReleases.Add(tripId);
+        return Task.CompletedTask;
+    }
 
     public Task<bool> IsMethodAvailableAsync(string paymentMethod, CancellationToken cancellationToken)
     {

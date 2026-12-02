@@ -20,6 +20,9 @@ public sealed class FakeDriverRepository : IDriverRepository
         return Task.FromResult(Drivers.FirstOrDefault(d => d.PhoneNumber == phoneNumber));
     }
 
+    public Task<Driver?> GetForUpdateAsync(long id, CancellationToken cancellationToken) =>
+        GetByIdAsync(id, cancellationToken);
+
     public Task<bool> ExistsByPhoneNumberAsync(string phoneNumber, CancellationToken cancellationToken = default)
     {
         return Task.FromResult(Drivers.Any(d => d.PhoneNumber == phoneNumber));

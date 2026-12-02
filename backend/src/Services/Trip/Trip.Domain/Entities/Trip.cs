@@ -30,6 +30,7 @@ public sealed class Trip
     public string? PaymentMethod { get; private set; }
     public Guid? PaymentAttemptId { get; private set; }
     public TripCheckoutRetry? CheckoutRetry { get; private set; }
+    public TripDriverRelease? DriverRelease { get; private set; }
     public string? PaymentFailureReason { get; private set; }
     public DateTimeOffset? CancelledAt { get; private set; }
     public CancelledBy? CancelledBy { get; private set; }
@@ -151,11 +152,21 @@ public sealed class Trip
     public void CompleteTrip()
     {
         State.CompleteTrip(this);
+        ScheduleDriverRelease();
     }
 
     public void Cancel(CancelledBy cancelledBy, string? reason = null)
     {
         State.Cancel(this, cancelledBy, reason);
+        ScheduleDriverRelease();
+    }
+
+    private void ScheduleDriverRelease()
+    {
+        if (DriverId is not null)
+        {
+            DriverRelease = new TripDriverRelease();
+        }
     }
 
     public void MarkNoDriverFound()

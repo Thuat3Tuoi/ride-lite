@@ -61,7 +61,10 @@ public sealed class FakeTripRepository : ITripRepository
     public Task<long[]> GetDueCheckoutIdsAsync(DateTime now, CancellationToken cancellationToken) =>
         Task.FromResult(Trips.Where(trip => trip.CheckoutRetry?.IsDue(now) == true).Select(trip => trip.Id).ToArray());
 
-    public async Task<bool> SaveCheckoutRetryAsync(CancellationToken cancellationToken)
+    public Task<long[]> GetDueDriverReleaseIdsAsync(DateTime now, CancellationToken cancellationToken) =>
+        Task.FromResult(Trips.Where(trip => trip.DriverRelease?.IsDue(now) == true).Select(trip => trip.Id).ToArray());
+
+    public async Task<bool> TrySaveRetryAsync(CancellationToken cancellationToken)
     {
         await SaveChangesAsync(cancellationToken);
         return true;

@@ -18,7 +18,7 @@ public sealed class TripCheckoutCoordinator(
             return false;
         }
 
-        return await executor.TryRunAsync(job, trips.SaveCheckoutRetryAsync, async token =>
+        return await executor.TryRunAsync(job, trips.TrySaveRetryAsync, async token =>
         {
             var checkout = trip.Status is TripStatus.PAID or TripStatus.COMPLETED && trip.PaymentId is long paidId
                 ? new TripCheckout(paidId, false)
@@ -38,7 +38,7 @@ public sealed class TripCheckoutCoordinator(
         if (restartExhausted && job.Status == RetryStatus.Exhausted)
         {
             job.Restart();
-            if (!await trips.SaveCheckoutRetryAsync(cancellationToken))
+            if (!await trips.TrySaveRetryAsync(cancellationToken))
             {
                 throw new AppException(TripErrors.PaymentServiceUnavailable);
             }

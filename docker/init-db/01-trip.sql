@@ -98,3 +98,28 @@ INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('20261202064326_PersistCheckoutRetries', '10.0.14');
 
 COMMIT;
+
+START TRANSACTION;
+CREATE TABLE trip_driver_releases (
+    "TripId" bigint NOT NULL,
+    "Attempts" integer NOT NULL,
+    "Status" character varying(24) NOT NULL,
+    "NextAttemptAt" timestamp with time zone,
+    "LastResult" character varying(24),
+    "LastErrorCode" integer,
+    "Version" uuid NOT NULL,
+    CONSTRAINT "PK_trip_driver_releases" PRIMARY KEY ("TripId"),
+    CONSTRAINT "FK_trip_driver_releases_trips_TripId" FOREIGN KEY ("TripId") REFERENCES trips ("Id") ON DELETE CASCADE
+);
+
+CREATE INDEX "IX_trip_driver_releases_NextAttemptAt" ON trip_driver_releases ("NextAttemptAt");
+
+INSERT INTO trip_driver_releases ("TripId", "Attempts", "Status", "NextAttemptAt", "Version")
+SELECT "Id", 0, 'Pending', CURRENT_TIMESTAMP, gen_random_uuid()
+FROM trips
+WHERE "DriverId" IS NOT NULL AND "Status" IN ('COMPLETED', 'CANCELLED');
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261202070429_QueueTripDriverRelease', '10.0.14');
+
+COMMIT;

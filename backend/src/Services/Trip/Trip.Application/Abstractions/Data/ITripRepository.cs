@@ -37,6 +37,8 @@ public interface ITripRepository
 
     Task<long[]> GetDueCheckoutIdsAsync(DateTime now, CancellationToken cancellationToken);
 
-    Task<bool> SaveCheckoutRetryAsync(CancellationToken cancellationToken);
+    Task<long[]> GetDueDriverReleaseIdsAsync(DateTime now, CancellationToken cancellationToken);
+
+    Task<bool> TrySaveRetryAsync(CancellationToken cancellationToken);
 }
 

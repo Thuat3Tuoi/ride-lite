@@ -1,25 +1,20 @@
 using BuildingBlocks.SharedKernel.Exceptions;
 using Trip.Application.Abstractions.Data;
 using Trip.Application.Abstractions.Messaging;
+using Trip.Application.Features.DriverRelease;
 using Trip.Domain.Enumerators;
 using Trip.Domain.Errors;
 
 namespace Trip.Application.Features.Trip.Commands.CancelTrip;
 
-public sealed class CancelTripHandler : ICommandHandler<CancelTripCommand, CancelTripResult>
+public sealed class CancelTripHandler(ITripRepository trips, DriverReleaseDelivery delivery)
+    : ICommandHandler<CancelTripCommand, CancelTripResult>
 {
-    private readonly ITripRepository _tripRepository;
-
-    public CancelTripHandler(ITripRepository tripRepository)
-    {
-        _tripRepository = tripRepository;
-    }
-
     public async Task<CancelTripResult> HandleAsync(
         CancelTripCommand command,
         CancellationToken cancellationToken = default)
     {
-        var trip = await _tripRepository.GetByIdAsync(command.TripId, cancellationToken);
+        var trip = await trips.GetByIdAsync(command.TripId, cancellationToken);
         if (trip is null)
         {
             throw new AppException(TripErrors.NotFound);
@@ -32,6 +27,7 @@ public sealed class CancelTripHandler : ICommandHandler<CancelTripCommand, Cance
 
         if (trip.Status == TripStatus.CANCELLED)
         {
+            await delivery.ProcessAsync(trip, restartExhausted: true, cancellationToken);
             throw new AppException(TripErrors.AlreadyCancelled);
         }
 
@@ -44,7 +40,8 @@ public sealed class CancelTripHandler : ICommandHandler<CancelTripCommand, Cance
             throw new AppException(TripErrors.InvalidStatusTransition);
         }
 
-        await _tripRepository.SaveChangesAsync(cancellationToken);
+        await trips.SaveChangesAsync(cancellationToken);
+        await delivery.ProcessAsync(trip, restartExhausted: false, cancellationToken);
 
         return new CancelTripResult(
             trip.Id,

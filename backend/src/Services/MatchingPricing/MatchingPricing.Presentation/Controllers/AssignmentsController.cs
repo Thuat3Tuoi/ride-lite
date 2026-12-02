@@ -4,6 +4,7 @@ using MatchingPricing.Application.Abstractions.Messaging;
 using MatchingPricing.Application.Features.Assignment.Commands.AcceptAssignment;
 using MatchingPricing.Application.Features.Assignment.Commands.CreateAssignment;
 using MatchingPricing.Application.Features.Assignment.Commands.RejectAssignment;
+using MatchingPricing.Application.Features.Assignment.Commands.ReleaseDriver;
 using MatchingPricing.Application.Features.Assignment.Commands.StartDispatch;
 using MatchingPricing.Application.Features.Assignment.Queries.GetAssignmentsByTripId;
 using MatchingPricing.Presentation.Contracts.Requests;
@@ -25,6 +26,17 @@ public sealed class AssignmentsController : ControllerBase
         CancellationToken cancellationToken)
     {
         await handler.HandleAsync(new StartDispatchCommand(tripId), cancellationToken);
+        return NoContent();
+    }
+
+    [Authorize(Roles = RideLiteAccess.TripService)]
+    [HttpPost("~/internal/dispatch/{tripId:long:min(1)}/release-driver")]
+    public async Task<IActionResult> ReleaseDriver(
+        long tripId,
+        [FromServices] ICommandHandler<ReleaseDriverCommand, bool> handler,
+        CancellationToken cancellationToken)
+    {
+        await handler.HandleAsync(new ReleaseDriverCommand(tripId), cancellationToken);
         return NoContent();
     }
 

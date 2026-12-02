@@ -8,7 +8,9 @@ public sealed class DriverConfiguration : IEntityTypeConfiguration<Driver>
 {
     public void Configure(EntityTypeBuilder<Driver> builder)
     {
-        builder.ToTable("drivers");
+        builder.ToTable("drivers", table => table.HasCheckConstraint(
+            "CK_drivers_active_trip",
+            "\"ActiveTripId\" IS NULL OR (\"Status\" = 'busy' AND \"ActiveTripId\" > 0)"));
 
         builder.HasKey(d => d.Id);
         builder.Property(d => d.Id)
@@ -45,6 +47,8 @@ public sealed class DriverConfiguration : IEntityTypeConfiguration<Driver>
             .HasConversion<string>()
             .HasMaxLength(32)
             .IsRequired();
+
+        builder.Property(d => d.ActiveTripId).IsConcurrencyToken();
 
         builder.Property(d => d.LocationUpdatedAt)
             .IsRequired(false);

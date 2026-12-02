@@ -54,3 +54,23 @@ VALUES ('20261109134403_InitialCreate', '10.0.14');
 
 COMMIT;
 
+
+START TRANSACTION;
+ALTER TABLE drivers ADD "ActiveTripId" bigint;
+
+UPDATE drivers d
+SET "ActiveTripId" = recent."TripId"
+FROM (
+    SELECT DISTINCT ON ("DriverId") "DriverId", "TripId"
+    FROM driver_assignments
+    WHERE "Status" = 'ACCEPTED' AND "TripId" > 0
+    ORDER BY "DriverId", "RespondedAt" DESC NULLS LAST, "Id" DESC
+) recent
+WHERE d."Id" = recent."DriverId" AND d."Status" = 'busy';
+
+ALTER TABLE drivers ADD CONSTRAINT "CK_drivers_active_trip" CHECK ("ActiveTripId" IS NULL OR ("Status" = 'busy' AND "ActiveTripId" > 0));
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261202070429_TrackActiveDriverTrip', '10.0.14');
+
+COMMIT;

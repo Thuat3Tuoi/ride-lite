@@ -13,6 +13,7 @@ public sealed class Driver
     public decimal? Longitude { get; private set; }
     public string? Location { get; private set; }
     public DriverStatus Status { get; private set; }
+    public long? ActiveTripId { get; private set; }
     public DateTimeOffset? LocationUpdatedAt { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -79,6 +80,9 @@ public sealed class Driver
 
     public void SetStatus(DriverStatus status)
     {
+        if (ActiveTripId is not null && status != DriverStatus.busy)
+            throw new InvalidOperationException("Cannot change availability during an active trip.");
+
         Status = status;
         UpdatedAt = DateTimeOffset.UtcNow;
     }
@@ -86,6 +90,27 @@ public sealed class Driver
     public void GoOnline() => SetStatus(DriverStatus.available);
     public void GoOffline() => SetStatus(DriverStatus.offline);
     public void SetBusy() => SetStatus(DriverStatus.busy);
+
+    public bool TryStartTrip(long tripId)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tripId);
+        if (Status != DriverStatus.available || ActiveTripId is not null)
+            return false;
+
+        ActiveTripId = tripId;
+        SetBusy();
+        return true;
+    }
+
+    public bool TryFinishTrip(long tripId)
+    {
+        if (Status != DriverStatus.busy || ActiveTripId != tripId)
+            return false;
+
+        ActiveTripId = null;
+        GoOnline();
+        return true;
+    }
 
     private static void ValidateFullName(string fullName)
     {

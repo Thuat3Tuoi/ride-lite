@@ -1,6 +1,8 @@
+using BuildingBlocks.SharedKernel.Exceptions;
 using MatchingPricing.Application.Abstractions.Data;
 using MatchingPricing.Domain.Entities;
 using MatchingPricing.Domain.Enumerators;
+using MatchingPricing.Domain.Errors;
 using MatchingPricing.Infrastructure.Data.DataContext;
 using Microsoft.EntityFrameworkCore;
 
@@ -31,6 +33,15 @@ public sealed class DriverRepository : IDriverRepository
         return await _context.Drivers
             .Include(d => d.Assignments)
             .FirstOrDefaultAsync(d => d.PhoneNumber == phoneNumber, cancellationToken);
+    }
+
+    public Task<Driver?> GetForUpdateAsync(long id, CancellationToken cancellationToken)
+    {
+        // Accept and release hold the driver row lock inside their assignment transaction.
+        var drivers = _context.Database.IsNpgsql()
+            ? _context.Drivers.FromSqlInterpolated($"""SELECT * FROM drivers WHERE "Id" = {id} FOR UPDATE""")
+            : _context.Drivers;
+        return drivers.SingleOrDefaultAsync(driver => driver.Id == id, cancellationToken);
     }
 
     public async Task<bool> ExistsByPhoneNumberAsync(
@@ -99,7 +110,14 @@ public sealed class DriverRepository : IDriverRepository
     public async Task SaveChangesAsync(
         CancellationToken cancellationToken = default)
     {
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new AppException(MatchingPricingErrors.DriverAvailabilityConflict);
+        }
     }
 
     private static double CalculateDistance(double lat1, double lon1, double lat2, double lon2)

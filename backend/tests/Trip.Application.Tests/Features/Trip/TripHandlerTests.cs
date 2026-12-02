@@ -1,4 +1,5 @@
 using BuildingBlocks.SharedKernel.Exceptions;
+using BuildingBlocks.SharedKernel.Retry;
 using Trip.Application.Common.Validation;
 using Trip.Application.Features.Trip.Commands.AcceptTripDriver;
 using Trip.Application.Features.Trip.Commands.CancelTrip;
@@ -7,6 +8,7 @@ using Trip.Application.Features.Trip.Commands.CreateTrip;
 using Trip.Application.Features.Trip.Commands.DriverArrive;
 using Trip.Application.Features.Trip.Commands.MarkNoDriverFound;
 using Trip.Application.Features.Trip.Commands.StartTrip;
+using Trip.Application.Features.DriverRelease;
 using Trip.Application.Features.Trip.Queries.GetTripById;
 using Trip.Application.Features.Trip.Queries.GetTripsByDriverId;
 using Trip.Application.Features.Trip.Queries.GetTripsByRiderId;
@@ -26,6 +28,10 @@ public class TripHandlerTests
     private readonly FakeTripRepository _tripRepo = new();
     private readonly FakeRiderRepository _riderRepo = new();
     private readonly FakePricingService _pricingService = new();
+    private readonly FakeTripServiceClients _serviceClients = new();
+
+    private DriverReleaseDelivery DriverRelease() =>
+        new(_tripRepo, _serviceClients, new RetryExecutor(new RetryOptions(), TimeProvider.System));
 
     private async Task<RiderEntity> SeedRiderAsync()
     {
@@ -169,10 +175,14 @@ public class TripHandlerTests
         trip.MarkPaymentSuccessful(123L);
         await _tripRepo.AddAsync(trip);
 
-        var handler = new CompleteTripHandler(_tripRepo);
+        var handler = new CompleteTripHandler(_tripRepo, DriverRelease());
         var result = await handler.HandleAsync(new CompleteTripCommand(trip.Id));
 
         Assert.Equal(TripStatus.COMPLETED.ToString(), result.Status);
+        Assert.Equal(RetryStatus.Succeeded, trip.DriverRelease!.Status);
+        var replay = await handler.HandleAsync(new CompleteTripCommand(trip.Id));
+        Assert.Equal(result, replay);
+        Assert.Equal(trip.Id, Assert.Single(_serviceClients.DriverReleases));
     }
 
     [Fact]
@@ -182,12 +192,30 @@ public class TripHandlerTests
         var trip = TripEntity.Create(rider.Id, "A", 10.77m, 106.69m, "B", 10.79m, 106.72m, 50000m);
         await _tripRepo.AddAsync(trip);
 
-        var handler = new CancelTripHandler(_tripRepo);
+        var handler = new CancelTripHandler(_tripRepo, DriverRelease());
         var result = await handler.HandleAsync(new CancelTripCommand(trip.Id, CancelledBy.RIDER, "Wait too long"));
 
         Assert.Equal(TripStatus.CANCELLED.ToString(), result.Status);
         Assert.Equal(CancelledBy.RIDER.ToString(), result.CancelledBy);
         Assert.Equal("Wait too long", result.CancelReason);
+        Assert.Empty(_serviceClients.DriverReleases);
+    }
+
+    [Fact]
+    public async Task CancelTrip_WhenAssigned_ShouldReleaseDriver()
+    {
+        var rider = await SeedRiderAsync();
+        var trip = TripEntity.Create(rider.Id, "A", 10.77m, 106.69m, "B", 10.79m, 106.72m, 50000m);
+        trip.AcceptDriver(101L);
+        await _tripRepo.AddAsync(trip);
+
+        var handler = new CancelTripHandler(_tripRepo, DriverRelease());
+        var result = await handler.HandleAsync(new CancelTripCommand(trip.Id, CancelledBy.RIDER, "Changed plans"));
+
+        Assert.Equal(TripStatus.CANCELLED.ToString(), result.Status);
+        Assert.Equal(RetryStatus.Succeeded, trip.DriverRelease!.Status);
+        Assert.Equal(trip.Id, Assert.Single(_serviceClients.DriverReleases));
+        Assert.Equal("Changed plans", result.CancelReason);
     }
 
     [Fact]
@@ -203,7 +231,7 @@ public class TripHandlerTests
         trip.CompleteTrip();
         await _tripRepo.AddAsync(trip);
 
-        var handler = new CancelTripHandler(_tripRepo);
+        var handler = new CancelTripHandler(_tripRepo, DriverRelease());
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new CancelTripCommand(trip.Id, CancelledBy.RIDER)));
 
@@ -218,7 +246,7 @@ public class TripHandlerTests
         trip.Cancel(CancelledBy.RIDER);
         await _tripRepo.AddAsync(trip);
 
-        var handler = new CancelTripHandler(_tripRepo);
+        var handler = new CancelTripHandler(_tripRepo, DriverRelease());
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new CancelTripCommand(trip.Id, CancelledBy.DRIVER)));
 

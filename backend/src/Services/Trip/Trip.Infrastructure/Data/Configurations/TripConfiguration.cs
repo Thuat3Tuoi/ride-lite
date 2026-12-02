@@ -95,6 +95,11 @@ public sealed class TripConfiguration : IEntityTypeConfiguration<TripEntity>
             .HasForeignKey<TripCheckoutRetry>(retry => retry.TripId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        builder.HasOne(t => t.DriverRelease)
+            .WithOne()
+            .HasForeignKey<TripDriverRelease>(release => release.TripId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         builder.Property(t => t.PaymentFailureReason)
             .HasMaxLength(500)
             .IsRequired(false);

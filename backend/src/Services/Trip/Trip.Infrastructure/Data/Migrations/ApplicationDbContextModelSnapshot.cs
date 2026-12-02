@@ -213,6 +213,40 @@ namespace Trip.Infrastructure.Data.Migrations
                     b.ToTable("trip_checkout_retries", (string)null);
                 });
 
+            modelBuilder.Entity("Trip.Domain.Entities.TripDriverRelease", b =>
+                {
+                    b.Property<long>("TripId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("LastErrorCode")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LastResult")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("TripId");
+
+                    b.HasIndex("NextAttemptAt");
+
+                    b.ToTable("trip_driver_releases", (string)null);
+                });
+
             modelBuilder.Entity("Trip.Domain.Entities.Trip", b =>
                 {
                     b.HasOne("Trip.Domain.Entities.Rider", "Rider")
@@ -233,6 +267,15 @@ namespace Trip.Infrastructure.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Trip.Domain.Entities.TripDriverRelease", b =>
+                {
+                    b.HasOne("Trip.Domain.Entities.Trip", null)
+                        .WithOne("DriverRelease")
+                        .HasForeignKey("Trip.Domain.Entities.TripDriverRelease", "TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Trip.Domain.Entities.Rider", b =>
                 {
                     b.Navigation("Trips");
@@ -241,6 +284,8 @@ namespace Trip.Infrastructure.Data.Migrations
             modelBuilder.Entity("Trip.Domain.Entities.Trip", b =>
                 {
                     b.Navigation("CheckoutRetry");
+
+                    b.Navigation("DriverRelease");
                 });
 #pragma warning restore 612, 618
         }

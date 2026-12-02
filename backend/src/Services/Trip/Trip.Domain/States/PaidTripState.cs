@@ -15,8 +15,9 @@ public sealed class PaidTripState : TripState
             throw new InvalidOperationException("Cannot complete a trip without a confirmed payment.");
         }
 
-        trip.SetCompletedAt(DateTimeOffset.UtcNow);
+        var now = DateTimeOffset.UtcNow;
         trip.TransitionTo(TripStateFactory.Instance.Completed);
+        trip.SetCompletedAt(now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond)));
     }
 }
 

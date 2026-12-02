@@ -3,9 +3,11 @@ using BuildingBlocks.SharedKernel.Retry;
 using RideLite.Security.Authentication;
 using RideLite.Security.Authorization;
 using RideLite.Security.ServiceTokens;
+using Trip.Application.Abstractions.Data;
 using Trip.Application.Abstractions.Payment;
 using Trip.Application.Abstractions.Pricing;
 using Trip.Application.Features.Checkout;
+using Trip.Application.Features.DriverRelease;
 using Trip.Infrastructure;
 using Trip.Infrastructure.Services.Payment;
 using Trip.Infrastructure.Services.Pricing;
@@ -37,6 +39,19 @@ builder.Services.AddSingleton(retryOptions);
 builder.Services.AddSingleton<RetryExecutor>();
 builder.Services.AddScoped<TripCheckoutCoordinator>();
 builder.Services.AddHostedService<TripCheckoutWorker>();
+
+var driverReleaseOptions = builder.Configuration.GetSection("DriverReleaseRetry").Get<RetryOptions>() ?? new RetryOptions();
+if (!driverReleaseOptions.IsValid())
+{
+    throw new InvalidOperationException("DriverReleaseRetry options are invalid.");
+}
+builder.Services.AddScoped(services => new DriverReleaseDelivery(
+    services.GetRequiredService<ITripRepository>(), services.GetRequiredService<ITripMatchingClient>(),
+    new RetryExecutor(driverReleaseOptions, services.GetRequiredService<TimeProvider>())));
+builder.Services.AddHostedService(services => new DriverReleaseWorker(
+    services.GetRequiredService<IServiceScopeFactory>(), driverReleaseOptions,
+    services.GetRequiredService<TimeProvider>(), services.GetRequiredService<ILogger<DriverReleaseWorker>>()));
+
 builder.Services.AddHttpClient<MatchingPricingClient>(client =>
     ConfigureServiceClient(client, builder.Configuration["Services:MatchingPricingUrl"] ?? "http://localhost:5002"))
     .AddHttpMessageHandler<ServiceAccessTokenHandler>();
