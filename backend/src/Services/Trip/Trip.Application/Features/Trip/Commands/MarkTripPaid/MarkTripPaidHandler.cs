@@ -3,7 +3,6 @@ using Trip.Application.Abstractions.Data;
 using Trip.Application.Abstractions.Messaging;
 using Trip.Domain.Enumerators;
 using Trip.Domain.Errors;
-using TripEntity = Trip.Domain.Entities.Trip;
 
 namespace Trip.Application.Features.Trip.Commands.MarkTripPaid;
 
@@ -26,11 +25,20 @@ public sealed class MarkTripPaidHandler : ICommandHandler<MarkTripPaidCommand, M
             throw new AppException(TripErrors.NotFound);
         }
 
-        if (!IsAlreadyConfirmed(trip, command.PaymentId))
+        var sameConfirmedPayment = trip.PaymentId == command.PaymentId && trip.PaidAt is not null;
+        if (trip.Status != TripStatus.COMPLETED || !sameConfirmedPayment)
         {
             try
             {
-                trip.MarkPaymentSuccessful(command.PaymentId);
+                if (trip.Status == TripStatus.PAID && sameConfirmedPayment)
+                {
+                    trip.CompleteTrip();
+                }
+                else
+                {
+                    trip.MarkPaymentSuccessful(command.PaymentId);
+                }
+
                 trip.CheckoutRetry?.RecordCheckout(command.PaymentId, awaitingPayment: false);
             }
             catch (InvalidOperationException)
@@ -38,18 +46,7 @@ public sealed class MarkTripPaidHandler : ICommandHandler<MarkTripPaidCommand, M
                 throw new AppException(TripErrors.InvalidStatusTransition);
             }
 
-            try
-            {
-                await _tripRepository.SaveChangesAsync(cancellationToken);
-            }
-            catch (AppException exception) when (exception.Error == TripErrors.ConcurrentStatusChange)
-            {
-                await _tripRepository.ReloadAsync(trip, cancellationToken);
-                if (!IsAlreadyConfirmed(trip, command.PaymentId))
-                {
-                    throw;
-                }
-            }
+            await _tripRepository.SaveChangesAsync(cancellationToken);
         }
 
         return new MarkTripPaidResult(
@@ -60,9 +57,5 @@ public sealed class MarkTripPaidHandler : ICommandHandler<MarkTripPaidCommand, M
             trip.UpdatedAt
         );
     }
-
-    private static bool IsAlreadyConfirmed(TripEntity trip, long paymentId) =>
-        trip.Status is TripStatus.PAID or TripStatus.COMPLETED
-        && trip.PaymentId == paymentId && trip.PaidAt is not null;
 }
 

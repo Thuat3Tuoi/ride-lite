@@ -213,15 +213,17 @@ Khi chạy trực tiếp với cổng khác mặc định, đặt `Services__Mat
 3. Với **tiền mặt**, sau khi đã thu tiền, dùng token vai trò `operator` gọi `POST /api/payments/{paymentId}/confirm-cash` qua Gateway.
 4. Với **QR ngân hàng**, **Thẻ quốc tế** hoặc **QR NAPAS**, gửi `GET` tới `checkoutUrl` kèm `Authorization: Bearer <access_token>`. Khi thử thủ công, dùng request **Xem form checkout SePay** trong Postman, lưu response thành tệp HTML và mở bằng trình duyệt để gửi form tới SePay Sandbox.
 5. SePay chuyển trình duyệt về `/api/payments/checkout-return`. Kiểm tra kết quả bằng `GET /api/payments/{id}` kèm Bearer. Payment ghi nhận thành công khi nhận IPN `ORDER_PAID` hợp lệ và đối chiếu đúng mã hóa đơn, phương thức, số tiền và tiền tệ. Response trả `invoiceNumber`, `providerOrderId`, `providerTransactionId` và `providerTransactionRecordId`. Tra cứu `GET /api/trips/{id}` để đối chiếu `paymentId` và cước chuyến. Nếu Payment còn `Pending`, tra cứu lại sau khi IPN được gửi tới.
-6. Khi xác nhận thành công, Payment ghi bút toán và lưu công việc đồng bộ `mark-paid` trong cùng transaction. Xác nhận thu vẫn trả thành công nếu Trip đang gián đoạn. Chỉ khi Trip có trạng thái `PAID` cùng ID thanh toán hợp lệ, client mới gọi `POST /api/trips/{id}/complete` để kết thúc chuyến.
+6. Khi xác nhận thu, Payment ghi bút toán, sự kiện `payment.settled` và công việc đồng bộ `mark-paid` trong cùng transaction. Trip nhận xác nhận, chuyển thẳng sang `COMPLETED` và xếp lịch trả tài xế về trạng thái khả dụng. Gọi `GET /api/trips/{id}` để kiểm tra `status`, `paymentId` và `completedAt`.
 
 ### Tài xế nhận cuốc tiếp theo
 
 Matching giữ tài xế ở `busy` theo `tripId` từ lúc nhận cuốc đến khi Trip lưu `COMPLETED` hoặc `CANCELLED` theo quy tắc hủy hiện hành. Sau khi lưu, Trip gửi `tripId` nội bộ. Matching chỉ đưa tài xế về `available` nếu chuyến được báo vẫn là chuyến hiện tại của tài xế. Tài xế xuất hiện lại trong kết quả tìm cuốc khi đáp ứng điều kiện vị trí hiện hành.
 
-Nếu Matching gián đoạn, Trip giữ thông báo trong database để worker gửi lại. Có thể đặt số lượt tối đa qua `DriverReleaseRetry__MaxAttempts` (mặc định 5). Gọi lại `POST /api/trips/{id}/complete` sau khi hết lượt để thử gửi lại cho cùng chuyến.
+Nếu Matching gián đoạn, Trip giữ thông báo trong database để worker gửi lại. Có thể đặt số lượt tối đa qua `DriverReleaseRetry__MaxAttempts` (mặc định 5). Nếu đã hết lượt, `POST /api/trips/{id}/complete` trên chuyến đã đóng có thể khởi động lại bước trả tài xế.
 
 Với database đã có dữ liệu, áp dụng `TrackActiveDriverTrip` trên Matching trước khi chạy worker của Trip với migration `QueueTripDriverRelease`. Với tài xế cũ đang `busy`, Matching dùng lượt nhận cuốc gần nhất để điền chuyến hiện tại. Trip xếp thông báo cho các chuyến cũ đã đóng hoặc đã hủy có tài xế.
+
+Migration Trip `ClosePaidTrips` đóng các chuyến cũ ở `PAID` có mã và thời điểm thanh toán, đồng thời xếp lịch trả tài xế. Áp dụng migration theo mục 5 khi nâng cấp database hiện có.
 
 ### Retry Payment–Trip
 
@@ -260,7 +262,7 @@ Compose chạy RabbitMQ, OpenTelemetry Collector, Jaeger và Prometheus. Với v
 | `trip.ride-completed`, `trip.ride-cancelled` | Trip, cùng cập nhật trạng thái chuyến | MatchingPricing trả tài xế về trạng thái khả dụng nếu vẫn giữ đúng chuyến |
 | `trip.payment-requested` | Trip, cùng cập nhật trả khách hoặc thử lại | Payment mở checkout theo cước và phương thức đã lưu |
 | `payment.checkout-opened`, `payment.checkout-rejected` | Payment, cùng transaction xử lý yêu cầu | Trip lưu kết quả để client tra cứu |
-| `payment.settled` | Payment, cùng trạng thái thu và bút toán | Trip xác nhận thanh toán |
+| `payment.settled` | Payment, cùng trạng thái thu và bút toán | Trip xác nhận thanh toán và đóng chuyến |
 | `trip.compensation-requested` | Trip, cùng yêu cầu bồi thường | Payment mở hồ sơ hoàn có khóa idempotency theo ID bồi thường |
 | `payment.compensation-refund-opened`, `payment.compensation-refund-settled` | Payment, cùng hồ sơ hoặc bút toán hoàn | Trip lưu ID hồ sơ và tiến độ bồi thường |
 

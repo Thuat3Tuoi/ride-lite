@@ -155,7 +155,6 @@ public sealed class Trip
     public void CompleteTrip()
     {
         State.CompleteTrip(this);
-        ScheduleDriverRelease();
     }
 
     public void Cancel(CancelledBy cancelledBy, string? reason = null)
@@ -168,7 +167,7 @@ public sealed class Trip
     {
         if (DriverId is not null)
         {
-            DriverRelease = new TripDriverRelease();
+            DriverRelease ??= new TripDriverRelease();
         }
     }
 
@@ -203,13 +202,19 @@ public sealed class Trip
         UpdatedAt = droppedOffAt;
     }
 
-    internal void SetPaymentSuccess(long paymentId, DateTimeOffset paidAt)
+    internal void CompleteWithPayment(long paymentId)
     {
+        if (paymentId <= 0)
+        {
+            throw new InvalidOperationException("Cannot complete a trip without a confirmed payment.");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var paidAt = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
         PaymentId = paymentId;
         PaidAt = paidAt;
         PaymentFailureReason = null;
-        CompletedAt ??= paidAt;
-        UpdatedAt = paidAt;
+        FinishTrip(paidAt);
     }
 
     internal void SetPaymentFailure(string reason, DateTimeOffset failedAt)
@@ -218,10 +223,12 @@ public sealed class Trip
         UpdatedAt = failedAt;
     }
 
-    internal void SetCompletedAt(DateTimeOffset completedAt)
+    internal void FinishTrip(DateTimeOffset completedAt)
     {
+        TransitionTo(TripStateFactory.Instance.Completed);
         CompletedAt = completedAt;
         UpdatedAt = completedAt;
+        ScheduleDriverRelease();
     }
 
     internal void SetCancellation(CancelledBy cancelledBy, string? reason, DateTimeOffset cancelledAt)

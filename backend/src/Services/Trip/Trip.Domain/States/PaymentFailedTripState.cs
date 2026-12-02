@@ -15,8 +15,7 @@ public sealed class PaymentFailedTripState : TripState
 
     public override void MarkPaymentSuccessful(Entities.Trip trip, long paymentId)
     {
-        trip.SetPaymentSuccess(paymentId, DateTimeOffset.UtcNow);
-        trip.TransitionTo(TripStateFactory.Instance.Paid);
+        trip.CompleteWithPayment(paymentId);
     }
 }
 

@@ -521,22 +521,39 @@
               }
             },
             {
-              "name": "Complete Trip (after payment)",
+              "name": "Check Trip Closed After Payment",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Payment closed the trip', function () {",
+                      "    pm.response.to.have.status(200);",
+                      "    const trip = pm.response.json();",
+                      "    pm.expect(trip.status).to.eql('COMPLETED');",
+                      "    pm.expect(trip.paymentId).to.be.a('number');",
+                      "    pm.expect(trip.completedAt).to.be.a('string');",
+                      "});"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
               "request": {
-                "method": "POST",
+                "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/api/trips/{{tripId}}/complete",
+                  "raw": "{{baseUrl}}/api/trips/{{tripId}}",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "api",
                     "trips",
-                    "{{tripId}}",
-                    "complete"
+                    "{{tripId}}"
                   ]
-                }
+                },
+                "description": "Sau khi xác nhận thu, tra cứu lại nếu chuyến còn ở PAYMENT_PENDING."
               }
             },
             {

@@ -16,8 +16,7 @@ public sealed class PaidTripState : TripState
         }
 
         var now = DateTimeOffset.UtcNow;
-        trip.TransitionTo(TripStateFactory.Instance.Completed);
-        trip.SetCompletedAt(now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond)));
+        trip.FinishTrip(now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond)));
     }
 }
 

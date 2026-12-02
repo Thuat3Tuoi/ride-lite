@@ -1,6 +1,7 @@
 using BuildingBlocks.SharedKernel.Exceptions;
 using BuildingBlocks.SharedKernel.Retry;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using RideLite.Messaging;
 using Trip.Domain.Entities;
 using Trip.Application.Abstractions.Data;
@@ -93,6 +94,11 @@ public sealed class TripRepository : ITripRepository
             await _context.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
+        {
+            throw new AppException(TripErrors.ConcurrentStatusChange);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "PK_trip_driver_releases" })
         {
             throw new AppException(TripErrors.ConcurrentStatusChange);
         }

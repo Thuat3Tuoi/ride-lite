@@ -162,19 +162,34 @@ public class PaymentLifecycleHandlerTests
         Assert.Null(trip.PaymentAttemptId);
     }
 
-    [Fact]
-    public async Task MarkTripPaid_WhenPaymentPending_ShouldTransitionToPaid()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MarkTripPaid_WhenPaymentArrives_ShouldCompleteTripAndQueueDriverRelease(bool failedBeforeConfirmation)
     {
         var trip = await CreateAndStartTripAsync();
         trip.DropOff();
+        if (failedBeforeConfirmation)
+        {
+            trip.MarkPaymentFailed("Confirmation timeout");
+        }
+
         var handler = new MarkTripPaidHandler(_tripRepo);
 
         var result = await handler.HandleAsync(new MarkTripPaidCommand(trip.Id, 12345L));
+        var release = trip.DriverRelease;
+        var repeated = await handler.HandleAsync(new MarkTripPaidCommand(trip.Id, 12345L));
 
-        Assert.Equal("PAID", result.Status);
-        Assert.Equal(TripStatus.PAID, trip.Status);
+        Assert.Equal("COMPLETED", result.Status);
+        Assert.Equal(TripStatus.COMPLETED, trip.Status);
         Assert.Equal(12345L, result.PaymentId);
         Assert.NotNull(trip.PaidAt);
+        Assert.Equal(trip.PaidAt, trip.CompletedAt);
+        Assert.Null(trip.PaymentFailureReason);
+        Assert.Equal(RetryStatus.Pending, release!.Status);
+        Assert.Same(release, trip.DriverRelease);
+        Assert.Equal(result, repeated);
+        Assert.True(_tripRepo.Saved);
     }
 
     [Fact]
@@ -223,7 +238,7 @@ public class PaymentLifecycleHandlerTests
     }
 
     [Fact]
-    public async Task CancelTrip_WhenPaid_ShouldThrowAlreadyCompleted()
+    public async Task CancelTrip_AfterPayment_ShouldThrowAlreadyCompleted()
     {
         var trip = await CreateAndStartTripAsync();
         trip.DropOff();

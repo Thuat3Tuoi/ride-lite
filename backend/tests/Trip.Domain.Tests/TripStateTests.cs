@@ -135,10 +135,9 @@ public class TripStateTests
         Assert.IsType<InProgressTripState>(trip.State);
         Assert.Equal(TripStatus.IN_PROGRESS, trip.Status);
 
-        // 4. InProgress -> PaymentPending -> Paid -> Completed
+        // 4. InProgress -> PaymentPending -> Completed
         trip.DropOff();
         trip.MarkPaymentSuccessful(123L);
-        trip.CompleteTrip();
         Assert.IsType<CompletedTripState>(trip.State);
         Assert.Equal(TripStatus.COMPLETED, trip.Status);
     }
@@ -203,7 +202,6 @@ public class TripStateTests
         trip.StartTrip();
         trip.DropOff();
         trip.MarkPaymentSuccessful(123L);
-        trip.CompleteTrip();
 
         var ex = Assert.Throws<InvalidOperationException>(() => trip.Cancel(CancelledBy.RIDER));
         Assert.Contains("Cannot cancel a trip when status is 'COMPLETED'", ex.Message);
@@ -255,10 +253,10 @@ public class TripStateTests
         Assert.Equal(TripStatus.PAYMENT_PENDING, trip.Status);
         Assert.NotNull(trip.DroppedOffAt);
 
-        // 5. PaymentPending -> Paid
+        // 5. PaymentPending -> Completed
         trip.MarkPaymentSuccessful(999L);
-        Assert.IsType<PaidTripState>(trip.State);
-        Assert.Equal(TripStatus.PAID, trip.Status);
+        Assert.IsType<CompletedTripState>(trip.State);
+        Assert.Equal(TripStatus.COMPLETED, trip.Status);
         Assert.Equal(999L, trip.PaymentId);
         Assert.NotNull(trip.PaidAt);
     }
@@ -287,10 +285,10 @@ public class TripStateTests
         Assert.IsType<PaymentPendingTripState>(trip.State);
         Assert.Equal(TripStatus.PAYMENT_PENDING, trip.Status);
 
-        // Successful retry -> Paid
+        // Successful retry -> Completed
         trip.MarkPaymentSuccessful(1001L);
-        Assert.IsType<PaidTripState>(trip.State);
-        Assert.Equal(TripStatus.PAID, trip.Status);
+        Assert.IsType<CompletedTripState>(trip.State);
+        Assert.Equal(TripStatus.COMPLETED, trip.Status);
         Assert.Equal(1001L, trip.PaymentId);
         Assert.Null(trip.PaymentFailureReason);
     }
@@ -314,7 +312,7 @@ public class TripStateTests
     }
 
     [Fact]
-    public void InvalidAction_Cancel_WhenPaid_ShouldThrow()
+    public void InvalidAction_Cancel_AfterPayment_ShouldThrow()
     {
         var trip = CreateDefaultTrip();
         trip.AcceptDriver(10L);
@@ -324,7 +322,7 @@ public class TripStateTests
         trip.MarkPaymentSuccessful(500L);
 
         var ex = Assert.Throws<InvalidOperationException>(() => trip.Cancel(CancelledBy.RIDER));
-        Assert.Contains("Cannot cancel a trip when status is 'PAID'", ex.Message);
+        Assert.Contains("Cannot cancel a trip when status is 'COMPLETED'", ex.Message);
     }
 
     [Fact]

@@ -164,7 +164,7 @@ public class TripHandlerTests
     }
 
     [Fact]
-    public async Task CompleteTrip_WhenValid_ShouldTransitionToCompleted()
+    public async Task CompleteTrip_WhenAlreadyClosed_ShouldReturnCompletionAndDeliverPendingDriverRelease()
     {
         var rider = await SeedRiderAsync();
         var trip = TripEntity.Create(rider.Id, "A", 10.77m, 106.69m, "B", 10.79m, 106.72m, 50000m);
@@ -228,7 +228,6 @@ public class TripHandlerTests
         trip.StartTrip();
         trip.DropOff();
         trip.MarkPaymentSuccessful(123L);
-        trip.CompleteTrip();
         await _tripRepo.AddAsync(trip);
 
         var handler = new CancelTripHandler(_tripRepo, DriverRelease());

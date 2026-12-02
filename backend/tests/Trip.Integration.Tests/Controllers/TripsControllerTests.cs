@@ -153,9 +153,6 @@ public sealed class TripsControllerTests
         var confirmed = await client.PostAsJsonAsync($"/trips/{tripId}/mark-paid", payment);
         Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
 
-        var completeResponse = await client.PostAsJsonAsync($"/trips/{tripId}/complete", new { });
-        Assert.Equal(HttpStatusCode.OK, completeResponse.StatusCode);
-
         var retry = await client.PostAsJsonAsync($"/trips/{tripId}/mark-paid", payment);
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
         var otherPayment = await client.PostAsJsonAsync($"/trips/{tripId}/mark-paid",
@@ -172,6 +169,19 @@ public sealed class TripsControllerTests
         Assert.NotNull(finalTrip.DriverArrivedAt);
         Assert.NotNull(finalTrip.StartedAt);
         Assert.NotNull(finalTrip.CompletedAt);
+        Assert.Equal(payment.PaymentId, finalTrip.PaymentId);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var completed = await db.Outbox.SingleAsync(row =>
+                row.TripId == tripId && row.Name == RideEventNames.RideCompleted);
+            Assert.Equal(new DriverAssigned(555L), completed.Read<DriverAssigned>());
+            Assert.True(await db.Set<Trip.Domain.Entities.TripDriverRelease>().AnyAsync(row => row.TripId == tripId));
+        }
+
+        var completeResponse = await client.PostAsJsonAsync($"/trips/{tripId}/complete", new { });
+        Assert.Equal(HttpStatusCode.OK, completeResponse.StatusCode);
     }
 
     [Fact]
@@ -303,22 +313,27 @@ public sealed class TripsControllerTests
         Assert.Equal(888L, ready.GetProperty("paymentId").GetInt64());
         Assert.Equal("/api/payments/888/checkout", ready.GetProperty("checkoutUrl").GetString());
 
-        // mark-paid -> PAID
-        var markPaidResp = await client.PostAsJsonAsync($"/trips/{trip.Id}/mark-paid", new MarkTripPaidRequest { PaymentId = 888L });
-        Assert.Equal(HttpStatusCode.OK, markPaidResp.StatusCode);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var handler = ActivatorUtilities.CreateInstance<TripEventHandler>(scope.ServiceProvider);
+            var settled = OutboxMessage.Create(RideEventNames.PaymentSettled, trip.Id, new PaymentSettled(888L, trip.Cost));
+            await handler.HandleAsync(settled, default);
+        }
 
         var getResponse = await client.GetAsync($"/trips/{trip.Id}");
         var finalTrip = await getResponse.Content.ReadFromJsonAsync<TripResponse>();
         Assert.NotNull(finalTrip);
-        Assert.Equal("PAID", finalTrip.Status);
+        Assert.Equal("COMPLETED", finalTrip.Status);
+        Assert.Equal(888L, finalTrip.PaymentId);
+        Assert.NotNull(finalTrip.CompletedAt);
 
-        foreach (var filter in new[] { $"riderId={riderId}", "driverId=123", "status=PAID" })
+        foreach (var filter in new[] { $"riderId={riderId}", "driverId=123", "status=COMPLETED" })
         {
             var trips = await client.GetFromJsonAsync<TripResponse[]>($"/trips?{filter}");
             Assert.Contains(trips!, item => item.Id == trip.Id);
         }
 
-        using var ambiguous = await client.GetAsync($"/trips?riderId={riderId}&status=PAID");
+        using var ambiguous = await client.GetAsync($"/trips?riderId={riderId}&status=COMPLETED");
         Assert.Equal(HttpStatusCode.BadRequest, ambiguous.StatusCode);
     }
 

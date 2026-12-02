@@ -278,7 +278,7 @@ public class TripTests
     }
 
     [Fact]
-    public void CompleteTrip_RequiresPaymentBeforeTransitioningToCompleted()
+    public void PaymentConfirmation_AutomaticallyCompletesTrip()
     {
         var trip = CreateDefaultTrip();
         trip.AcceptDriver(99L);
@@ -288,13 +288,18 @@ public class TripTests
         Assert.Throws<InvalidOperationException>(() => trip.CompleteTrip());
         trip.DropOff();
         Assert.Throws<InvalidOperationException>(() => trip.CompleteTrip());
+        Assert.Throws<InvalidOperationException>(() => trip.MarkPaymentSuccessful(0));
+        Assert.Equal(TripStatus.PAYMENT_PENDING, trip.Status);
         Assert.Null(trip.PaymentId);
+        Assert.Null(trip.DriverRelease);
+
         trip.MarkPaymentSuccessful(123L);
-        trip.CompleteTrip();
 
         Assert.Equal(TripStatus.COMPLETED, trip.Status);
         Assert.Equal(123L, trip.PaymentId);
         Assert.NotNull(trip.CompletedAt);
+        Assert.Equal(trip.PaidAt, trip.CompletedAt);
+        Assert.NotNull(trip.DriverRelease);
     }
 
     [Fact]
@@ -333,7 +338,6 @@ public class TripTests
         trip.StartTrip();
         trip.DropOff();
         trip.MarkPaymentSuccessful(123L);
-        trip.CompleteTrip();
 
         Assert.Throws<InvalidOperationException>(() =>
             trip.Cancel(CancelledBy.RIDER, "Too late"));
@@ -385,7 +389,6 @@ public class TripTests
 
         trip.DropOff();
         trip.MarkPaymentSuccessful(123L);
-        trip.CompleteTrip();
         Assert.Equal(TripStatus.COMPLETED, trip.Status);
     }
 
