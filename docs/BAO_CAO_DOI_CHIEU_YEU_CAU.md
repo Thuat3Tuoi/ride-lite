@@ -6,6 +6,7 @@
 |---|---|
 | §1, §2.4, §3.3 | Có ba dịch vụ nghiệp vụ gồm Trip, MatchingPricing và Payment. Mỗi dịch vụ sở hữu một database PostgreSQL và dùng tài khoản truy cập riêng. |
 | §3.1–3.2, §9.3 | Gateway YARP định tuyến, xác thực JWT từ Keycloak và giới hạn tần suất gọi API. Các service kiểm tra vai trò và quyền truy cập tài nguyên. |
+| §3.1 | `GET /api/trips/{id}/overview` tổng hợp thông tin chuyến, tài xế và thanh toán cho Rider của chuyến, tài xế được phân công hoặc operator. [Hướng dẫn API](../backend/src/Gateway/ApiGateway/README.md#chi-tiết-chuyến-tổng-hợp) |
 | §2.2–2.3, §5.2 | Rider có thể yêu cầu báo giá, xác nhận hoặc từ chối. Cước được tính theo công thức trong đề với ba chiến lược giá thường, tăng giá và khuyến mãi. |
 | §2.2, §4, §5.2 | Matching dùng PostGIS tìm tài xế khả dụng gần nhất. Khi tài xế từ chối, hệ thống mời người kế tiếp và dừng khi vượt ngưỡng hoặc hết ứng viên. |
 | §2.2, §4, §5.1 | Trip quản lý các trạng thái nhận chuyến, đến điểm đón, đón khách, trả khách, chờ thanh toán và đã thanh toán. |
@@ -21,7 +22,6 @@
 
 | Mục trong đề | Phần còn thiếu |
 |---|---|
-| §3.1 | Gateway chưa có API tổng hợp dữ liệu chuyến, tài xế và thanh toán trong một phản hồi. |
 | §6.3–6.4 | Chưa có bộ kiểm thử chung cho hợp đồng giá không âm của mọi Strategy ở các giá trị biên. Interface `ITripRepository` còn gộp cả truy vấn và cập nhật. |
 | §7 | Payment chưa dùng Factory để tạo đối tượng phương thức thanh toán như ví dụ trong đề. |
 | §5.3, §9.2 | Saga chưa tự mở yêu cầu bồi thường khi một bước nghiệp vụ thất bại. |

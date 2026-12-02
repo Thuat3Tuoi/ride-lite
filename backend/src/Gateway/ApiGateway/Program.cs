@@ -9,6 +9,12 @@ builder.Services.AddRideLiteTelemetry(builder.Configuration, "ridelite-gateway")
 builder.AddRideLiteAuthentication();
 builder.Services.AddRideLiteAuthorization();
 builder.Services.AddGatewayRateLimiting(builder.Configuration);
+builder.Services.AddHttpClient<TripOverviewEndpoint>()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+    {
+        AllowAutoRedirect = false,
+        UseCookies = false
+    });
 
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
@@ -39,6 +45,11 @@ app.MapGet("/api/auth/me", (HttpContext context) => Results.Ok(new
     riderId = context.User.RiderId(),
     driverId = context.User.DriverId()
 })).RequireAuthorization(RideLiteAuthorization.UserPolicy)
+    .RequireRateLimiting(GatewayRateLimiting.ApiPolicy);
+
+app.MapGet("/api/trips/{id:long:min(1)}/overview",
+    (long id, HttpContext context, TripOverviewEndpoint overview) => overview.GetAsync(id, context))
+    .RequireAuthorization(RideLiteAuthorization.UserPolicy)
     .RequireRateLimiting(GatewayRateLimiting.ApiPolicy);
 
 // Settlement updates reach Trip through the internal Payment Service call.

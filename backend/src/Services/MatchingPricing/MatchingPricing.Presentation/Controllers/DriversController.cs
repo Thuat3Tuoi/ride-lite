@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using RideLite.Security.Authorization;
 using MatchingPricing.Application.Abstractions.Messaging;
+using MatchingPricing.Application.Features.Assignment;
 using MatchingPricing.Application.Features.Driver.Commands.CreateDriver;
 using MatchingPricing.Application.Features.Driver.Commands.UpdateDriverLocation;
 using MatchingPricing.Application.Features.Driver.Commands.UpdateDriverStatus;
@@ -85,6 +86,38 @@ public sealed class DriversController : ControllerBase
         );
 
         return Ok(response);
+    }
+
+    [Authorize(Roles = RideLiteAccess.Users)]
+    [HttpGet("{id:long:min(1)}/trips/{tripId:long:min(1)}")]
+    [ProducesResponseType(typeof(TripDriverResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TripDriverResponse>> GetForTrip(
+        long id,
+        long tripId,
+        [FromServices] IDispatchTripClient trips,
+        [FromServices] IQueryHandler<GetDriverByIdQuery, GetDriverByIdResult> handler,
+        CancellationToken cancellationToken)
+    {
+        var trip = await trips.GetTripAsync(tripId, cancellationToken);
+        if (trip is null)
+        {
+            return NotFound();
+        }
+
+        if (!User.IsOperator() && !User.OwnsTrip(trip.RiderId, trip.DriverId))
+        {
+            return Forbid();
+        }
+
+        if (trip.DriverId != id)
+        {
+            return NotFound();
+        }
+
+        var driver = await handler.HandleAsync(new GetDriverByIdQuery(id), cancellationToken);
+        return Ok(new TripDriverResponse(driver.Id, driver.FullName));
     }
 
     [Authorize(Roles = RideLiteAccess.Drivers)]

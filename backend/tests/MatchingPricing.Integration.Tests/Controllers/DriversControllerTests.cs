@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using MatchingPricing.Domain.Enumerators;
 using MatchingPricing.Integration.Tests.Infrastructure;
 using MatchingPricing.Presentation.Contracts.Requests;
@@ -10,6 +11,36 @@ namespace MatchingPricing.Integration.Tests.Controllers;
 
 public sealed class DriversControllerTests
 {
+    [Fact]
+    public async Task GetDriverForTrip_RequiresTripAccessAndReturnsOnlyDriverIdentity()
+    {
+        using var tripService = new AssignedTripService();
+        using var factory = new MatchingPricingApiFactory(tripService);
+        using var client = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
+
+        var created = await client.PostAsJsonAsync("/drivers", new CreateDriverRequest("Assigned Driver", "0909000009"));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var driver = await created.Content.ReadFromJsonAsync<DriverResponse>();
+        Assert.NotNull(driver);
+        tripService.DriverId = driver.Id;
+
+        var path = $"/drivers/{driver.Id}/trips/42";
+        client.DefaultRequestHeaders.Add("X-Integration-Test-Actor", "rider:12");
+        var response = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(driver.Id, body.RootElement.GetProperty("id").GetInt64());
+        Assert.Equal(driver.FullName, body.RootElement.GetProperty("fullName").GetString());
+        Assert.Equal(2, body.RootElement.EnumerateObject().Count());
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/drivers/{driver.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/drivers/{driver.Id + 1}/trips/42")).StatusCode);
+
+        client.DefaultRequestHeaders.Remove("X-Integration-Test-Actor");
+        client.DefaultRequestHeaders.Add("X-Integration-Test-Actor", "rider:13");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path)).StatusCode);
+    }
+
     [Fact]
     public async Task CreateDriver_WithValidData_Returns201Created()
     {
@@ -106,6 +137,21 @@ public sealed class DriversControllerTests
         var response = await client.GetAsync("/drivers/99999");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    private sealed class AssignedTripService : HttpMessageHandler
+    {
+        public long DriverId { get; set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("/trips/42", request.RequestUri!.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { riderId = 12L, driverId = DriverId })
+            });
+        }
     }
 }
 

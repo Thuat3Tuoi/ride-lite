@@ -6,5 +6,7 @@ public sealed record DispatchTrip(
     decimal PickupLatitude,
     decimal PickupLongitude)
 {
+    public long RiderId { get; init; }
+
     public bool IsSearching => Status == "SEARCHING_DRIVER";
 }

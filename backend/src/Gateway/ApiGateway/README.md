@@ -74,6 +74,7 @@ YARP bỏ tiền tố `/api` khi chuyển tiếp. Ví dụ, `GET /api/trips/123`
 | `GET /api/health` | Gateway | Công khai |
 | `GET /api/health/trips`, `/api/health/drivers`, `/api/health/payments` | Service tương ứng | Công khai |
 | `GET /api/auth/me` | Gateway | `rider`, `driver` hoặc `operator` |
+| `GET /api/trips/{id}/overview` | Gateway | Rider của chuyến, tài xế được phân công hoặc `operator` |
 | `/api/trips`, `/api/trip-quotes`, `/api/riders` | Trip | Theo vai trò và quyền trên hồ sơ hoặc chuyến |
 | `/api/drivers`, `/api/assignments`, `/api/price-calculations`, `/api/price-estimates` | MatchingPricing | Theo vai trò và quyền trên hồ sơ hoặc đề xuất |
 | `/api/payments`, `/api/payment-methods` | Payment | Theo vai trò và quyền trên chuyến liên quan |
@@ -83,11 +84,25 @@ YARP bỏ tiền tố `/api` khi chuyển tiếp. Ví dụ, `GET /api/trips/123`
 
 `POST /api/trips/{id}/mark-paid` trả `404` tại Gateway. Payment gọi endpoint tương ứng của Trip bằng token service cấp qua OAuth 2.0 Client Credentials. Tương tự, Trip và MatchingPricing dùng token service riêng cho các cuộc gọi nội bộ.
 
+### Chi tiết chuyến tổng hợp
+
+```bash
+curl -i -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:5000/api/trips/123/overview
+```
+
+| Trường | Nội dung |
+| --- | --- |
+| `trip` | Chi tiết từ Trip, cùng cấu trúc với `GET /api/trips/{id}`. |
+| `driver` | `id` và `fullName` từ MatchingPricing. Giá trị là `null` khi chuyến chưa có tài xế. |
+| `payment` | `id`, `tripId`, `paymentMethod`, `amount`, `status` và `paidAt` từ Payment. Gateway ưu tiên `paymentId` trên chuyến và tra theo mã chuyến khi mã thanh toán chưa được cập nhật. Giá trị là `null` khi chưa có giao dịch. |
+
+Gateway đọc Trip trước để kiểm tra quyền, sau đó gọi MatchingPricing và Payment song song khi chuyến đã có tài xế. Token thiếu hoặc không hợp lệ trả `401`, không có quyền trên chuyến trả `403`, và chuyến không tồn tại trả `404`. Lỗi khi đọc dịch vụ trả `502`. Nếu quá thời hạn tổng cộng 5 giây, Gateway trả `504`.
+
 ## 4. Giới hạn tần suất
 
 | Chính sách YARP | Phạm vi | Mặc định |
 | --- | --- | --- |
-| `Api` | Mỗi `sub` của JWT hợp lệ trên từng tuyến YARP và trên `GET /api/auth/me`. Request thiếu JWT hợp lệ dùng hạn mức theo IP kết nối trên cùng tuyến. | 120 request trong 60 giây |
+| `Api` | Mỗi `sub` của JWT hợp lệ trên từng tuyến YARP, `GET /api/auth/me` và `GET /api/trips/{id}/overview`. Request thiếu JWT hợp lệ dùng hạn mức theo IP kết nối trên cùng tuyến. | 120 request trong 60 giây |
 | `SePayCheckoutReturn` | Mỗi IP kết nối gọi `GET /api/payments/checkout-return`. | 60 request trong 60 giây |
 | `SePayIpn` | Mỗi IP kết nối gọi `POST /api/payment-notifications/sepay`. | 300 request trong 60 giây |
 

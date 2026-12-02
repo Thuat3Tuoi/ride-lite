@@ -309,6 +309,14 @@
               }
             },
             {
+              "name": "Get Trip Overview",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/api/trips/{{tripId}}/overview",
+                "description": "Xem trip, driver và payment trong một phản hồi. Dùng token rider của chuyến, tài xế được phân công hoặc operator."
+              }
+            },
+            {
               "name": "Get Trips by Rider Id",
               "request": {
                 "method": "GET",
