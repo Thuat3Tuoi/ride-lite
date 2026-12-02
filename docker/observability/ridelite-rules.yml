@@ -2,9 +2,15 @@ groups:
   - name: ridelite
     rules:
       - record: ridelite:booking_success_ratio
-        expr: (sum(increase(ridelite_booking_requests_total{outcome="success"}[15m])) or vector(0)) / sum(increase(ridelite_booking_requests_total[15m]))
+        expr: >-
+          (sum(increase(ridelite_booking_outcomes_total{outcome="matched"}[15m])) or vector(0))
+          / sum(increase(ridelite_booking_outcomes_total[15m]))
+          and (sum(increase(ridelite_booking_outcomes_total[15m])) > 0)
       - record: ridelite:payment_failure_ratio
-        expr: (sum(increase(ridelite_payment_requests_total{outcome="failed"}[15m])) or vector(0)) / sum(increase(ridelite_payment_requests_total[15m]))
+        expr: >-
+          (sum(increase(ridelite_payment_outcomes_total{outcome=~"payment_failed|checkout_rejected"}[15m])) or vector(0))
+          / sum(increase(ridelite_payment_outcomes_total[15m]))
+          and (sum(increase(ridelite_payment_outcomes_total[15m])) > 0)
       - record: ridelite:matching_duration_p95_seconds
         expr: histogram_quantile(0.95, sum by (le) (rate(ridelite_matching_duration_seconds_bucket[15m])))
       - record: ridelite:http_duration_p95_seconds

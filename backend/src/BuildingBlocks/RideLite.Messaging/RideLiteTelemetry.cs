@@ -21,8 +21,29 @@ public static class RideLiteTelemetry
     private static readonly Meter Meter = new(SourceName);
     public static readonly Histogram<double> MatchingDuration =
         Meter.CreateHistogram<double>("ridelite.matching.duration", "s");
-    public static readonly Counter<long> BookingRequests = Meter.CreateCounter<long>("ridelite.booking.requests");
-    public static readonly Counter<long> PaymentRequests = Meter.CreateCounter<long>("ridelite.payment.requests");
+    private static readonly Counter<long> BookingOutcomes = Meter.CreateCounter<long>("ridelite.booking.outcomes");
+    private static readonly Counter<long> PaymentOutcomes = Meter.CreateCounter<long>("ridelite.payment.outcomes");
+
+    public static readonly BusinessOutcome BookingMatched = new(BookingOutcomes, "matched");
+    public static readonly BusinessOutcome BookingNoDriver = new(BookingOutcomes, "no_driver");
+    public static readonly BusinessOutcome BookingCancelled = new(BookingOutcomes, "cancelled");
+    public static readonly BusinessOutcome PaymentSucceeded = new(PaymentOutcomes, "succeeded");
+    public static readonly BusinessOutcome PaymentFailed = new(PaymentOutcomes, "payment_failed");
+    public static readonly BusinessOutcome CheckoutRejected = new(PaymentOutcomes, "checkout_rejected");
+
+    public static void InitializeBookingOutcomes()
+    {
+        BookingMatched.Record(0);
+        BookingNoDriver.Record(0);
+        BookingCancelled.Record(0);
+    }
+
+    public static void InitializePaymentOutcomes()
+    {
+        PaymentSucceeded.Record(0);
+        PaymentFailed.Record(0);
+        CheckoutRejected.Record(0);
+    }
 
     public static IServiceCollection AddRideLiteTelemetry(
         this IServiceCollection services, IConfiguration configuration, string service)

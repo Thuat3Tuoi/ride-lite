@@ -19,6 +19,30 @@ public sealed class ApplicationDbContext : EventDbContext
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
     public DbSet<TripPaymentSync> TripPaymentSyncs => Set<TripPaymentSync>();
 
+    protected override IEnumerable<BusinessOutcome> GetBusinessOutcomes()
+    {
+        foreach (var entry in ChangeTracker.Entries<PaymentEntity>().Where(entry => entry.Entity.IsTripCheckout))
+        {
+            var status = entry.Property(row => row.Status);
+            if (ChangedTo(entry, status, PaymentStatus.Succeeded))
+            {
+                yield return RideLiteTelemetry.PaymentSucceeded;
+            }
+            else if (ChangedTo(entry, status, PaymentStatus.Failed))
+            {
+                yield return RideLiteTelemetry.PaymentFailed;
+            }
+        }
+
+        foreach (var entry in ChangeTracker.Entries<OutboxMessage>())
+        {
+            if (entry.State == EntityState.Added && entry.Entity.Name == RideEventNames.PaymentCheckoutRejected)
+            {
+                yield return RideLiteTelemetry.CheckoutRejected;
+            }
+        }
+    }
+
     internal async Task<bool> TrySaveSettlementAsync<TEntity>(
         TEntity settlement,
         LedgerEntry posting,

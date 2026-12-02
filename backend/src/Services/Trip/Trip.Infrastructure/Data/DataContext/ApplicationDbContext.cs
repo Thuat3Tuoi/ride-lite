@@ -18,6 +18,31 @@ public sealed class ApplicationDbContext : EventDbContext
 
     public DbSet<TripCompensation> Compensations => Set<TripCompensation>();
 
+    protected override IEnumerable<BusinessOutcome> GetBusinessOutcomes()
+    {
+        foreach (var entry in ChangeTracker.Entries<TripEntity>())
+        {
+            var status = entry.Property(row => row.Status);
+            if (status.OriginalValue != TripStatus.SEARCHING_DRIVER)
+            {
+                continue;
+            }
+
+            if (ChangedTo(entry, status, TripStatus.DRIVER_ACCEPTED))
+            {
+                yield return RideLiteTelemetry.BookingMatched;
+            }
+            else if (ChangedTo(entry, status, TripStatus.NO_DRIVER_FOUND))
+            {
+                yield return RideLiteTelemetry.BookingNoDriver;
+            }
+            else if (ChangedTo(entry, status, TripStatus.CANCELLED))
+            {
+                yield return RideLiteTelemetry.BookingCancelled;
+            }
+        }
+    }
+
     protected override IEnumerable<OutboxMessage> GetEvents()
     {
         foreach (var entry in ChangeTracker.Entries<TripEntity>())

@@ -57,19 +57,9 @@ builder.Services.AddHttpClient<ISePayOrderReader, SePayOrderReader>(client =>
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+app.Lifetime.ApplicationStarted.Register(RideLiteTelemetry.InitializePaymentOutcomes);
 
 app.UseRideLiteRequestLogging();
-app.Use(async (context, next) =>
-{
-    await next(context);
-    if (HttpMethods.IsPost(context.Request.Method) && (context.Request.Path == "/payment-notifications/sepay"
-            || (context.Request.Path.StartsWithSegments("/payments")
-                && context.Request.Path.Value?.EndsWith("/confirm-cash", StringComparison.OrdinalIgnoreCase) == true)))
-    {
-        RideLiteTelemetry.PaymentRequests.Add(1,
-            new KeyValuePair<string, object?>("outcome", context.Response.StatusCode < 400 ? "success" : "failed"));
-    }
-});
 app.UseExceptionHandler();
 app.Use(async (context, next) =>
 {

@@ -60,17 +60,9 @@ builder.Services.AddHttpClient<ITripPaymentClient, TripPaymentClient>(client =>
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+app.Lifetime.ApplicationStarted.Register(RideLiteTelemetry.InitializeBookingOutcomes);
 
 app.UseRideLiteRequestLogging();
-app.Use(async (context, next) =>
-{
-    await next(context);
-    if (HttpMethods.IsPost(context.Request.Method) && context.Request.Path == "/trips")
-    {
-        RideLiteTelemetry.BookingRequests.Add(1,
-            new KeyValuePair<string, object?>("outcome", context.Response.StatusCode < 400 ? "success" : "failed"));
-    }
-});
 app.UseExceptionHandler();
 app.Use(async (context, next) =>
 {
