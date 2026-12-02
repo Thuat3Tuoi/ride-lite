@@ -62,6 +62,9 @@ public static class TripErrors
     public static readonly ErrorCode ConcurrentStatusChange = new(
         1012, "Trip status changed concurrently. Reload the trip and retry.", ErrorType.Conflict);
 
+    public static readonly ErrorCode PaymentCheckoutRejected = new(
+        1013, "Payment Service rejected the checkout.", ErrorType.Validation);
+
     // Rider (1020 - 1029)
     public static readonly ErrorCode RiderNotFound = new(
         1020,

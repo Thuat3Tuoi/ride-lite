@@ -70,3 +70,31 @@ VALUES ('20261130151348_AddTripCheckoutAttempt', '10.0.14');
 
 COMMIT;
 
+
+START TRANSACTION;
+CREATE TABLE trip_checkout_retries (
+    "TripId" bigint NOT NULL,
+    "CheckoutPaymentId" bigint,
+    "AwaitingPayment" boolean NOT NULL,
+    "Attempts" integer NOT NULL,
+    "Status" character varying(24) NOT NULL,
+    "NextAttemptAt" timestamp with time zone,
+    "LastResult" character varying(24),
+    "LastErrorCode" integer,
+    "Version" uuid NOT NULL,
+    CONSTRAINT "PK_trip_checkout_retries" PRIMARY KEY ("TripId"),
+    CONSTRAINT "FK_trip_checkout_retries_trips_TripId" FOREIGN KEY ("TripId") REFERENCES trips ("Id") ON DELETE CASCADE
+);
+
+CREATE INDEX "IX_trip_checkout_retries_NextAttemptAt" ON trip_checkout_retries ("NextAttemptAt");
+
+INSERT INTO trip_checkout_retries
+    ("TripId", "AwaitingPayment", "Attempts", "Status", "NextAttemptAt", "Version")
+SELECT "Id", FALSE, 0, 'Pending', CURRENT_TIMESTAMP, gen_random_uuid()
+FROM trips
+WHERE "Status" = 'PAYMENT_PENDING' AND "PaymentAttemptId" IS NOT NULL AND "PaymentMethod" IS NOT NULL;
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261202064326_PersistCheckoutRetries', '10.0.14');
+
+COMMIT;

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
+using BuildingBlocks.SharedKernel.Retry;
 using RideLite.Security.Authorization;
 using BuildingBlocks.SharedKernel.Exceptions;
 
@@ -193,6 +194,35 @@ public sealed class PaymentsController(IPaymentRepository paymentRepository, IHt
         );
 
         return Ok(response);
+    }
+
+    [Authorize(Roles = RideLiteAccess.TripService)]
+    [HttpGet("/internal/payment-checkouts/{tripId:long}")]
+    public async Task<IActionResult> FindTripCheckout(
+        long tripId, [FromQuery] string idempotencyKey, CancellationToken cancellationToken)
+    {
+        var payment = await paymentRepository.FindTripCheckoutAsync(tripId, idempotencyKey, cancellationToken);
+        return payment is null ? NotFound() : Ok(new
+        {
+            payment.Id, payment.TripId, payment.PaymentMethod, payment.Amount, payment.Status
+        });
+    }
+
+    [Authorize(Roles = RideLiteAccess.Operator)]
+    [HttpGet("{id:long}/trip-sync")]
+    public async Task<ActionResult<RetrySnapshot>> GetTripSync(
+        long id, [FromServices] TripPaymentSynchronization synchronization, CancellationToken cancellationToken)
+    {
+        var retry = await synchronization.GetStatusAsync(id, cancellationToken);
+        return retry is null ? NotFound() : Ok(retry);
+    }
+
+    [Authorize(Roles = RideLiteAccess.Operator)]
+    [HttpPost("{id:long}/trip-sync/retry")]
+    public async Task<IActionResult> RetryTripSync(
+        long id, [FromServices] TripPaymentSynchronization synchronization, CancellationToken cancellationToken)
+    {
+        return await synchronization.RequeueAsync(id, cancellationToken) ? Accepted() : Conflict();
     }
 
     [Authorize(Roles = RideLiteAccess.Operator)]

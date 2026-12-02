@@ -173,6 +173,46 @@ namespace Trip.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Trip.Domain.Entities.TripCheckoutRetry", b =>
+                {
+                    b.Property<long>("TripId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("AwaitingPayment")
+                        .HasColumnType("boolean");
+
+                    b.Property<long?>("CheckoutPaymentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("LastErrorCode")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LastResult")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("TripId");
+
+                    b.HasIndex("NextAttemptAt");
+
+                    b.ToTable("trip_checkout_retries", (string)null);
+                });
+
             modelBuilder.Entity("Trip.Domain.Entities.Trip", b =>
                 {
                     b.HasOne("Trip.Domain.Entities.Rider", "Rider")
@@ -184,9 +224,23 @@ namespace Trip.Infrastructure.Data.Migrations
                     b.Navigation("Rider");
                 });
 
+            modelBuilder.Entity("Trip.Domain.Entities.TripCheckoutRetry", b =>
+                {
+                    b.HasOne("Trip.Domain.Entities.Trip", null)
+                        .WithOne("CheckoutRetry")
+                        .HasForeignKey("Trip.Domain.Entities.TripCheckoutRetry", "TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Trip.Domain.Entities.Rider", b =>
                 {
                     b.Navigation("Trips");
+                });
+
+            modelBuilder.Entity("Trip.Domain.Entities.Trip", b =>
+                {
+                    b.Navigation("CheckoutRetry");
                 });
 #pragma warning restore 612, 618
         }

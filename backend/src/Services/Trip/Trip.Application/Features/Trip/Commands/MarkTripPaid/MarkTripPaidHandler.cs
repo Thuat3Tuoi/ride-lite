@@ -3,6 +3,7 @@ using Trip.Application.Abstractions.Data;
 using Trip.Application.Abstractions.Messaging;
 using Trip.Domain.Enumerators;
 using Trip.Domain.Errors;
+using TripEntity = Trip.Domain.Entities.Trip;
 
 namespace Trip.Application.Features.Trip.Commands.MarkTripPaid;
 
@@ -25,9 +26,7 @@ public sealed class MarkTripPaidHandler : ICommandHandler<MarkTripPaidCommand, M
             throw new AppException(TripErrors.NotFound);
         }
 
-        var alreadyConfirmed = trip.Status is TripStatus.PAID or TripStatus.COMPLETED
-            && trip.PaymentId == command.PaymentId && trip.PaidAt is not null;
-        if (!alreadyConfirmed)
+        if (!IsAlreadyConfirmed(trip, command.PaymentId))
         {
             try
             {
@@ -38,7 +37,18 @@ public sealed class MarkTripPaidHandler : ICommandHandler<MarkTripPaidCommand, M
                 throw new AppException(TripErrors.InvalidStatusTransition);
             }
 
-            await _tripRepository.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await _tripRepository.SaveChangesAsync(cancellationToken);
+            }
+            catch (AppException exception) when (exception.Error == TripErrors.ConcurrentStatusChange)
+            {
+                await _tripRepository.ReloadAsync(trip, cancellationToken);
+                if (!IsAlreadyConfirmed(trip, command.PaymentId))
+                {
+                    throw;
+                }
+            }
         }
 
         return new MarkTripPaidResult(
@@ -49,5 +59,9 @@ public sealed class MarkTripPaidHandler : ICommandHandler<MarkTripPaidCommand, M
             trip.UpdatedAt
         );
     }
+
+    private static bool IsAlreadyConfirmed(TripEntity trip, long paymentId) =>
+        trip.Status is TripStatus.PAID or TripStatus.COMPLETED
+        && trip.PaymentId == paymentId && trip.PaidAt is not null;
 }
 

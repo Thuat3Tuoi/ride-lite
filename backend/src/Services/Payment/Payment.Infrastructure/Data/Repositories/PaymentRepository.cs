@@ -66,6 +66,19 @@ public sealed class PaymentRepository : IPaymentRepository
                 cancellationToken);
     }
 
+    public async Task<PaymentEntity?> FindTripCheckoutAsync(
+        long tripId, string idempotencyKey, CancellationToken cancellationToken)
+    {
+        var checkouts = _context.Payments.AsNoTracking()
+            .Where(payment => payment.TripId == tripId && payment.IsTripCheckout);
+
+        var active = await checkouts.SingleOrDefaultAsync(
+            payment => payment.Status == PaymentStatus.Pending || payment.Status == PaymentStatus.Processing
+                || payment.Status == PaymentStatus.Succeeded, cancellationToken);
+        return active ?? await checkouts.SingleOrDefaultAsync(payment => payment.IdempotencyKey == idempotencyKey,
+            cancellationToken);
+    }
+
     public async Task AddAsync(
         PaymentEntity payment,
         CancellationToken cancellationToken = default)
@@ -86,7 +99,7 @@ public sealed class PaymentRepository : IPaymentRepository
             var settled = await _context.TrySaveSettlementAsync(payment, LedgerEntry.CreatePaymentEntry(payment),
                 current => current.Status == PaymentStatus.Succeeded
                     && current.ProviderTransactionId == receipt && current.GatewayToken == gatewayToken,
-                cancellationToken);
+                cancellationToken, payment.IsTripCheckout ? new TripPaymentSync(payment) : null);
             if (!settled)
             {
                 throw new AppException(PaymentErrors.InvalidCheckoutState);

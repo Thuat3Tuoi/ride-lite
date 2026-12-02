@@ -180,11 +180,19 @@ Migration lưu mã phương thức và mã nhà cung cấp trên từng giao d�
 Khi chạy trực tiếp với cổng khác mặc định, đặt `Services__MatchingPricingUrl` và `Services__PaymentUrl` trên Trip, `DriverMatching__TripServiceUrl` trên MatchingPricing và `Checkout__TripServiceUrl` trên Payment. Mặc định Trip dùng cổng `5001`, MatchingPricing dùng `5002` và Payment dùng `5003`.
 
 1. Lấy phương thức đang khả dụng từ `GET /api/payment-methods`. Khi trả khách, gửi `POST /api/trips/{id}/dropoff` kèm `{"paymentMethod":"BANK_TRANSFER"}` hoặc mã phương thức đã chọn. Bỏ body để dùng tiền mặt (`CASH`).
-2. Trip lưu trạng thái `PAYMENT_PENDING`, yêu cầu Payment tạo giao dịch bằng cước đã lưu, rồi trả về `paymentId` và `checkoutUrl` nếu thanh toán online. Khi gặp `503`, gửi lại `dropoff` để tiếp tục cùng lần thanh toán.
+2. Trip lưu `PAYMENT_PENDING` và lịch xử lý, rồi đối chiếu checkout hiện có trước khi yêu cầu Payment tạo giao dịch bằng cước đã lưu. Nếu nhận `503`, tra cứu `GET /api/trips/{id}/payment-retry` để lấy tiến độ, `paymentId` và `checkoutUrl` khi sẵn sàng.
 3. Với **tiền mặt**, sau khi đã thu tiền, dùng token vai trò `operator` gọi `POST /api/payments/{paymentId}/confirm-cash` qua Gateway.
 4. Với **QR ngân hàng**, **Thẻ quốc tế** hoặc **QR NAPAS**, gửi `GET` tới `checkoutUrl` kèm `Authorization: Bearer <access_token>`. Khi thử thủ công, dùng request **Xem form checkout SePay** trong Postman, lưu response thành tệp HTML và mở bằng trình duyệt để gửi form tới SePay Sandbox.
 5. SePay chuyển trình duyệt về `/api/payments/checkout-return`. Kiểm tra kết quả bằng `GET /api/payments/{id}` kèm Bearer. Payment Service ghi nhận thành công khi nhận IPN `ORDER_PAID` hợp lệ và đối chiếu đúng mã hóa đơn, phương thức, số tiền và tiền tệ. Nếu trạng thái còn `Pending`, gửi lại yêu cầu tra cứu sau khi IPN được gửi tới.
-6. Khi xác nhận thành công, Payment gọi `POST /trips/{id}/mark-paid` trực tiếp trên Trip Service. Chỉ khi Trip có trạng thái `PAID` cùng ID thanh toán hợp lệ, client mới gọi `POST /api/trips/{id}/complete` để kết thúc chuyến.
+6. Khi xác nhận thành công, Payment ghi bút toán và lưu công việc đồng bộ `mark-paid` trong cùng transaction. Xác nhận thu vẫn trả thành công nếu Trip đang gián đoạn. Chỉ khi Trip có trạng thái `PAID` cùng ID thanh toán hợp lệ, client mới gọi `POST /api/trips/{id}/complete` để kết thúc chuyến.
+
+### Retry Payment–Trip
+
+- Trip dùng cùng khóa cho cả lần thử đầu và các lần xử lý lại của một ý định thu. Worker dùng giao dịch đang chờ hoặc đã thu nếu chuyến, phương thức và số tiền khớp.
+- Hai dịch vụ mặc định có tối đa 5 lượt mỗi đợt, tính cả lượt đầu. Backoff tăng theo cấp số nhân từ mức 2 giây, giới hạn ở 30 giây, với jitter từ 50% đến 100% của độ trễ từng lượt. Worker quét mỗi 2 giây và mỗi lượt có tối đa 25 giây. Có thể cấu hình riêng từng dịch vụ qua `PaymentRetry__MaxAttempts`, `PaymentRetry__InitialDelaySeconds`, `PaymentRetry__MaxDelaySeconds`, `PaymentRetry__PollIntervalSeconds` và `PaymentRetry__AttemptTimeoutSeconds`.
+- Chủ chuyến và operator tra cứu bước tạo checkout qua `GET /api/trips/{id}/payment-retry`. Operator tra cứu bước đồng bộ thu qua `GET /api/payments/{id}/trip-sync`. Hai API hiển thị số lượt, thời điểm chạy tiếp, kết quả gần nhất và mã lỗi.
+- Lỗi nghiệp vụ chuyển công việc sang `Rejected`. Lỗi tạm thời hết lượt chuyển sang `Exhausted` và chuyến vẫn ở `PAYMENT_PENDING`. Sau khi xử lý nguyên nhân, dùng `POST /api/trips/{id}/retry-payment` hoặc, với quyền operator, `POST /api/payments/{id}/trip-sync/retry` để mở một đợt thử mới cho cùng giao dịch đã lưu.
+- Với database hiện có, áp dụng `PersistCheckoutRetries` trên Trip và `PersistTripPaymentSync` trên Payment theo mục 5. Migration đưa các ý định thu đang chờ và các checkout đã thu cũ vào hàng xử lý.
 
 API `cancel` của Payment hỗ trợ hủy giao dịch tiền mặt đang chờ thu. Hóa đơn SePay có thể vẫn thanh toán được tại cổng nên API trả `409` nếu yêu cầu hủy tại RideLite. Gọi lại `checkoutUrl` với Bearer để tiếp tục thanh toán giao dịch đang chờ.
 

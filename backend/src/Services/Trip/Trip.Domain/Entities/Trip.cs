@@ -29,6 +29,7 @@ public sealed class Trip
     public long? PaymentId { get; private set; }
     public string? PaymentMethod { get; private set; }
     public Guid? PaymentAttemptId { get; private set; }
+    public TripCheckoutRetry? CheckoutRetry { get; private set; }
     public string? PaymentFailureReason { get; private set; }
     public DateTimeOffset? CancelledAt { get; private set; }
     public CancelledBy? CancelledBy { get; private set; }
@@ -122,6 +123,7 @@ public sealed class Trip
         if (paymentMethod is not null)
         {
             PaymentAttemptId = Guid.NewGuid();
+            CheckoutRetry = new TripCheckoutRetry();
         }
     }
 
@@ -141,6 +143,8 @@ public sealed class Trip
         if (PaymentMethod is not null)
         {
             PaymentAttemptId = Guid.NewGuid();
+            CheckoutRetry ??= new TripCheckoutRetry();
+            CheckoutRetry.StartNewCheckout();
         }
     }
 

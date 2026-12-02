@@ -57,5 +57,14 @@ public sealed class FakeTripRepository : ITripRepository
     }
 
     public Task ReloadAsync(TripEntity trip, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task<long[]> GetDueCheckoutIdsAsync(DateTime now, CancellationToken cancellationToken) =>
+        Task.FromResult(Trips.Where(trip => trip.CheckoutRetry?.IsDue(now) == true).Select(trip => trip.Id).ToArray());
+
+    public async Task<bool> SaveCheckoutRetryAsync(CancellationToken cancellationToken)
+    {
+        await SaveChangesAsync(cancellationToken);
+        return true;
+    }
 }
 

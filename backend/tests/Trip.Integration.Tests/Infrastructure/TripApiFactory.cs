@@ -17,7 +17,7 @@ namespace Trip.Integration.Tests.Infrastructure;
 
 public sealed class TripApiFactory : WebApplicationFactory<Program>
 {
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly SqliteConnection _connection = new($"Data Source=trip-{Guid.NewGuid():N};Mode=Memory;Cache=Shared");
 
     public TripApiFactory()
     {
@@ -40,7 +40,7 @@ public sealed class TripApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<ApplicationDbContext>();
 
             services.AddDbContext<ApplicationDbContext>(options =>
-                options.UseSqlite(_connection).ReplaceService<IModelCustomizer, SqliteTripModelCustomizer>());
+                options.UseSqlite(_connection.ConnectionString).ReplaceService<IModelCustomizer, SqliteTripModelCustomizer>());
         });
     }
 

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Trip.Application.Abstractions.Payment;
 using RideLite.Security.Authorization;
 using Trip.Application.Abstractions.Data;
 using Microsoft.AspNetCore.Http;
@@ -334,6 +335,29 @@ public sealed class TripsController(ITripRepository trips) : ControllerBase
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
+    }
+
+    [Authorize(Roles = RideLiteAccess.Users)]
+    [HttpGet("{id:long}/payment-retry")]
+    public async Task<IActionResult> GetPaymentRetry(long id, CancellationToken cancellationToken)
+    {
+        if (await CheckTripAccessAsync(id, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
+        var trip = await trips.GetByIdAsync(id, cancellationToken);
+        if (trip?.CheckoutRetry is not { } job)
+        {
+            return NotFound();
+        }
+
+        var paymentId = trip.PaymentId ?? job.CheckoutPaymentId;
+        var checkoutUrl = paymentId is long checkoutId
+            ? new TripCheckout(checkoutId, trip.Status == TripStatus.PAYMENT_PENDING && job.AwaitingPayment)
+                .GetCheckoutUrl(trip.PaymentMethod)
+            : null;
+        return Ok(new { trip.PaymentAttemptId, PaymentId = paymentId, CheckoutUrl = checkoutUrl, Retry = job.Snapshot() });
     }
 
     [Authorize(Roles = RideLiteAccess.Users)]

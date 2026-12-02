@@ -15,26 +15,37 @@ public sealed class ApplicationDbContext : DbContext
     public DbSet<PaymentEntity> Payments => Set<PaymentEntity>();
     public DbSet<Refund> Refunds => Set<Refund>();
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
+    public DbSet<TripPaymentSync> TripPaymentSyncs => Set<TripPaymentSync>();
 
     internal async Task<bool> TrySaveSettlementAsync<TEntity>(
         TEntity settlement,
         LedgerEntry posting,
         Func<TEntity, bool> matchesConfirmation,
-        CancellationToken cancellationToken) where TEntity : class
+        CancellationToken cancellationToken,
+        TripPaymentSync? sync = null) where TEntity : class
     {
         LedgerEntries.Add(posting);
+        if (sync is not null)
+        {
+            TripPaymentSyncs.Add(sync);
+        }
+
         try
         {
-            // EF writes the status and posting in the same database transaction.
+            // EF writes the status, posting and pending Trip sync in one transaction.
             await SaveChangesAsync(cancellationToken);
             return true;
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException
             || exception.InnerException is PostgresException
-            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_ledger_entries_EntryRef" })
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_ledger_entries_EntryRef" or "PK_trip_payment_sync" })
         {
             // An identical confirmation may have committed while this request was saving.
             Entry(posting).State = EntityState.Detached;
+            if (sync is not null)
+            {
+                Entry(sync).State = EntityState.Detached;
+            }
             var trackedSettlement = Entry(settlement);
             await trackedSettlement.ReloadAsync(cancellationToken);
             return trackedSettlement.State != EntityState.Detached && matchesConfirmation(settlement);

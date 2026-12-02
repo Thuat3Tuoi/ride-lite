@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Trip.Domain.Entities;
 using TripEntity = Trip.Domain.Entities.Trip;
 
 namespace Trip.Infrastructure.Data.Configurations;
@@ -88,6 +89,11 @@ public sealed class TripConfiguration : IEntityTypeConfiguration<TripEntity>
 
         builder.Property(t => t.PaymentAttemptId)
             .IsConcurrencyToken();
+
+        builder.HasOne(t => t.CheckoutRetry)
+            .WithOne()
+            .HasForeignKey<TripCheckoutRetry>(retry => retry.TripId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         builder.Property(t => t.PaymentFailureReason)
             .HasMaxLength(500)

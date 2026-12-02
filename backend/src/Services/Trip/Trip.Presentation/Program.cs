@@ -1,13 +1,16 @@
 using System.Text.Json.Serialization;
+using BuildingBlocks.SharedKernel.Retry;
 using RideLite.Security.Authentication;
 using RideLite.Security.Authorization;
 using RideLite.Security.ServiceTokens;
 using Trip.Application.Abstractions.Payment;
 using Trip.Application.Abstractions.Pricing;
+using Trip.Application.Features.Checkout;
 using Trip.Infrastructure;
 using Trip.Infrastructure.Services.Payment;
 using Trip.Infrastructure.Services.Pricing;
 using Trip.Presentation.ExceptionHandlers;
+using Trip.Presentation.Workers;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddRideLiteAuthentication();
@@ -25,6 +28,15 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 // Infrastructure
 builder.Services.AddInfrastructure(builder.Configuration);
+var retryOptions = builder.Configuration.GetSection(RetryOptions.SectionName).Get<RetryOptions>() ?? new RetryOptions();
+if (!retryOptions.IsValid())
+{
+    throw new InvalidOperationException("PaymentRetry options are invalid.");
+}
+builder.Services.AddSingleton(retryOptions);
+builder.Services.AddSingleton<RetryExecutor>();
+builder.Services.AddScoped<TripCheckoutCoordinator>();
+builder.Services.AddHostedService<TripCheckoutWorker>();
 builder.Services.AddHttpClient<MatchingPricingClient>(client =>
     ConfigureServiceClient(client, builder.Configuration["Services:MatchingPricingUrl"] ?? "http://localhost:5002"))
     .AddHttpMessageHandler<ServiceAccessTokenHandler>();

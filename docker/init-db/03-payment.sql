@@ -473,3 +473,30 @@ INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('20261202061810_ReconcileSettlementLedger', '10.0.14');
 
 COMMIT;
+
+START TRANSACTION;
+CREATE TABLE trip_payment_sync (
+    "PaymentId" bigint NOT NULL,
+    "TripId" bigint NOT NULL,
+    "Attempts" integer NOT NULL,
+    "Status" character varying(24) NOT NULL,
+    "NextAttemptAt" timestamp with time zone,
+    "LastResult" character varying(24),
+    "LastErrorCode" integer,
+    "Version" uuid NOT NULL,
+    CONSTRAINT "PK_trip_payment_sync" PRIMARY KEY ("PaymentId"),
+    CONSTRAINT "FK_trip_payment_sync_payments_PaymentId" FOREIGN KEY ("PaymentId") REFERENCES payments ("Id") ON DELETE CASCADE
+);
+
+CREATE INDEX "IX_trip_payment_sync_NextAttemptAt" ON trip_payment_sync ("NextAttemptAt");
+
+INSERT INTO trip_payment_sync
+    ("PaymentId", "TripId", "Attempts", "Status", "NextAttemptAt", "Version")
+SELECT "Id", "TripId", 0, 'Pending', CURRENT_TIMESTAMP, gen_random_uuid()
+FROM payments
+WHERE "IsTripCheckout" AND "Status" = 'Succeeded';
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261202064325_PersistTripPaymentSync', '10.0.14');
+
+COMMIT;

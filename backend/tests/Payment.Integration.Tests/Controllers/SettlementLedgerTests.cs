@@ -148,10 +148,12 @@ public sealed class SettlementLedgerTests
 
         var entriesBeforeRetry = isRefund ? 1 : 0;
         Assert.Equal(entriesBeforeRetry, await db.LedgerEntries.CountAsync());
+        Assert.Equal(entriesBeforeRetry, await db.TripPaymentSyncs.CountAsync());
         await db.Database.ExecuteSqlRawAsync("DROP TRIGGER reject_posting;");
         using var recovered = await ConfirmAsync();
         Assert.Equal(HttpStatusCode.OK, recovered.StatusCode);
         Assert.Equal(entriesBeforeRetry + 1, await db.LedgerEntries.CountAsync());
+        Assert.Equal(1, await db.TripPaymentSyncs.CountAsync());
     }
 
     private static async Task<long> CreatePaymentAsync(HttpClient client, string method = "CASH")

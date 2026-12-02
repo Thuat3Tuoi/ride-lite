@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json;
 using BuildingBlocks.SharedKernel.Exceptions;
+using BuildingBlocks.SharedKernel.Retry;
 using Trip.Application.Abstractions.Payment;
 using Trip.Domain.Errors;
 
@@ -17,9 +17,13 @@ public sealed class TripPaymentClient(HttpClient client) : ITripPaymentClient
                 ?? throw new AppException(TripErrors.PaymentServiceUnavailable);
             return methods.Any(method => string.Equals(method.Code, paymentMethod, StringComparison.OrdinalIgnoreCase));
         }
-        catch (Exception exception) when (IsServiceUnavailable(exception, cancellationToken))
+        catch (Exception exception) when (RetryHttp.IsTemporary(exception, cancellationToken))
         {
             throw new AppException(TripErrors.PaymentServiceUnavailable);
+        }
+        catch (HttpRequestException)
+        {
+            throw new AppException(TripErrors.PaymentCheckoutRejected);
         }
     }
 
@@ -34,50 +38,62 @@ public sealed class TripPaymentClient(HttpClient client) : ITripPaymentClient
 
         try
         {
+            var existing = await FindCheckoutAsync(tripId, idempotencyKey, cancellationToken);
+            if (existing is not null)
+            {
+                return VerifyCheckout(existing, tripId, paymentMethod, amount);
+            }
+
             using var response = await client.PostAsJsonAsync(
                 "payments", new { tripId, paymentMethod, amount, idempotencyKey }, cancellationToken);
 
             if (response.StatusCode == HttpStatusCode.Conflict)
             {
-                using var lookup = await client.GetAsync($"payments?tripId={tripId}", cancellationToken);
-                if (lookup.StatusCode == HttpStatusCode.NotFound)
-                {
-                    throw new AppException(TripErrors.PaymentCheckoutConflict);
-                }
-
-                lookup.EnsureSuccessStatusCode();
-                var existing = await lookup.Content.ReadFromJsonAsync<Checkout>(cancellationToken);
-                if (existing is { Id: > 0, Status: "Pending" or "Processing" or "Succeeded" }
-                    && existing.TripId == tripId && existing.Amount == amount
-                    && existing.PaymentMethod == paymentMethod)
-                {
-                    return existing.ToTripCheckout();
-                }
-
-                throw new AppException(TripErrors.PaymentCheckoutConflict);
+                existing = await FindCheckoutAsync(tripId, idempotencyKey, cancellationToken)
+                    ?? throw new AppException(TripErrors.PaymentCheckoutConflict);
+                return VerifyCheckout(existing, tripId, paymentMethod, amount);
             }
 
             response.EnsureSuccessStatusCode();
-            var created = await response.Content.ReadFromJsonAsync<Checkout>(cancellationToken);
-            return created is { Id: > 0, Status: "Pending" } && created.TripId == tripId
-                && created.Amount == amount && created.PaymentMethod == paymentMethod
-                ? created.ToTripCheckout()
+            return await response.Content.ReadFromJsonAsync<Checkout>(cancellationToken) is { } created
+                ? VerifyCheckout(created, tripId, paymentMethod, amount)
                 : throw new AppException(TripErrors.PaymentServiceUnavailable);
         }
-        catch (Exception exception) when (IsServiceUnavailable(exception, cancellationToken))
+        catch (Exception exception) when (RetryHttp.IsTemporary(exception, cancellationToken))
         {
             throw new AppException(TripErrors.PaymentServiceUnavailable);
         }
+        catch (HttpRequestException)
+        {
+            throw new AppException(TripErrors.PaymentCheckoutRejected);
+        }
     }
 
-    private static bool IsServiceUnavailable(Exception exception, CancellationToken cancellationToken) =>
-        exception is HttpRequestException or JsonException
-        || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested;
+    private async Task<Checkout?> FindCheckoutAsync(long tripId, string key, CancellationToken cancellationToken)
+    {
+        using var response = await client.GetAsync($"internal/payment-checkouts/{tripId}?idempotencyKey={key}", cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<Checkout>(cancellationToken)
+            ?? throw new AppException(TripErrors.PaymentServiceUnavailable);
+    }
+
+    private static TripCheckout VerifyCheckout(Checkout checkout, long tripId, string method, decimal amount)
+    {
+        if (checkout is { Id: > 0, Status: "Pending" or "Processing" or "Succeeded" }
+            && checkout.TripId == tripId && checkout.PaymentMethod == method && checkout.Amount == amount)
+        {
+            return new TripCheckout(checkout.Id, checkout.Status is "Pending" or "Processing");
+        }
+
+        throw new AppException(TripErrors.PaymentCheckoutConflict);
+    }
 
     private sealed record PaymentMethod(string Code);
 
-    private sealed record Checkout(long Id, long TripId, string PaymentMethod, decimal Amount, string Status)
-    {
-        public TripCheckout ToTripCheckout() => new(Id, Status is "Pending" or "Processing");
-    }
+    private sealed record Checkout(long Id, long TripId, string PaymentMethod, decimal Amount, string Status);
 }

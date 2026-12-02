@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using BuildingBlocks.SharedKernel.Exceptions;
+using BuildingBlocks.SharedKernel.Retry;
 using Payment.Application.Features.Checkout;
 using Payment.Domain.Errors;
 
@@ -27,9 +28,13 @@ public sealed class PaymentTripClient(HttpClient client) : IPaymentTripClient
 
             return trip.Cost;
         }
-        catch (Exception exception) when (IsTripUnavailable(exception, cancellationToken))
+        catch (Exception exception) when (RetryHttp.IsTemporary(exception, cancellationToken))
         {
             throw new AppException(PaymentErrors.CheckoutUnavailable);
+        }
+        catch (HttpRequestException)
+        {
+            throw new AppException(PaymentErrors.InvalidCheckoutState);
         }
     }
 
@@ -42,22 +47,25 @@ public sealed class PaymentTripClient(HttpClient client) : IPaymentTripClient
                 new { paymentId },
                 cancellationToken);
 
-            if (response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.BadRequest or HttpStatusCode.NotFound)
+            if (response.StatusCode == HttpStatusCode.Conflict
+                && response.Content.Headers.ContentType?.MediaType == "application/json"
+                && (await response.Content.ReadFromJsonAsync<TripError>(cancellationToken))?.Code == 1012)
             {
-                throw new AppException(PaymentErrors.InvalidCheckoutState);
+                throw new AppException(PaymentErrors.CheckoutUnavailable);
             }
 
             response.EnsureSuccessStatusCode();
         }
-        catch (Exception exception) when (IsTripUnavailable(exception, cancellationToken))
+        catch (Exception exception) when (RetryHttp.IsTemporary(exception, cancellationToken))
         {
             throw new AppException(PaymentErrors.CheckoutUnavailable);
         }
+        catch (HttpRequestException)
+        {
+            throw new AppException(PaymentErrors.InvalidCheckoutState);
+        }
     }
 
-    private static bool IsTripUnavailable(Exception exception, CancellationToken cancellationToken) =>
-        exception is HttpRequestException or System.Text.Json.JsonException
-        || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested;
-
     private sealed record TripFare(decimal Cost, string Status);
+    private sealed record TripError(int Code);
 }

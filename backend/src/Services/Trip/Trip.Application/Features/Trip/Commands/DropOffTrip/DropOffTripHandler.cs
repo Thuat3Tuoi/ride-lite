@@ -2,6 +2,7 @@ using BuildingBlocks.SharedKernel.Exceptions;
 using Trip.Application.Abstractions.Data;
 using Trip.Application.Abstractions.Messaging;
 using Trip.Application.Abstractions.Payment;
+using Trip.Application.Features.Checkout;
 using Trip.Domain.Enumerators;
 using Trip.Domain.Errors;
 
@@ -9,7 +10,8 @@ namespace Trip.Application.Features.Trip.Commands.DropOffTrip;
 
 public sealed class DropOffTripHandler(
     ITripRepository tripRepository,
-    ITripPaymentClient paymentClient
+    ITripPaymentClient paymentClient,
+    TripCheckoutCoordinator checkoutCoordinator
 ) : ICommandHandler<DropOffTripCommand, DropOffTripResult>
 {
     public async Task<DropOffTripResult> HandleAsync(
@@ -32,9 +34,19 @@ public sealed class DropOffTripHandler(
                 throw new AppException(TripErrors.InvalidStatusTransition);
             }
 
-            if (method is not null && !await paymentClient.IsMethodAvailableAsync(method, cancellationToken))
+            if (method is not null)
             {
-                throw new AppException(TripErrors.InvalidPaymentMethod);
+                try
+                {
+                    if (!await paymentClient.IsMethodAvailableAsync(method, cancellationToken))
+                    {
+                        throw new AppException(TripErrors.InvalidPaymentMethod);
+                    }
+                }
+                catch (AppException exception) when (exception.Error == TripErrors.PaymentServiceUnavailable)
+                {
+                    // Payment will validate the saved selection when it becomes available.
+                }
             }
 
             trip.DropOff(method ?? TripPaymentMethods.Cash);
@@ -47,23 +59,15 @@ public sealed class DropOffTripHandler(
             throw new AppException(TripErrors.PaymentCheckoutConflict);
         }
 
-        var paymentId = trip.PaymentId;
-        string? checkoutUrl = null;
-        if (trip.Status == TripStatus.PAYMENT_PENDING && trip.PaymentAttemptId is Guid attemptId)
-        {
-            var checkout = await paymentClient.StartCheckoutAsync(
-                trip.Id, trip.PaymentMethod!, trip.Cost, attemptId, cancellationToken);
-            paymentId = checkout.PaymentId;
-            checkoutUrl = checkout.GetCheckoutUrl(trip.PaymentMethod);
-        }
+        var checkout = await checkoutCoordinator.GetOrStartAsync(trip, restartExhausted: false, cancellationToken);
 
         return new DropOffTripResult(
             trip.Id,
             trip.Status.ToString(),
             trip.DroppedOffAt!.Value,
             trip.UpdatedAt,
-            paymentId,
-            checkoutUrl
+            checkout?.PaymentId ?? trip.PaymentId,
+            checkout?.GetCheckoutUrl(trip.PaymentMethod)
         );
     }
 }

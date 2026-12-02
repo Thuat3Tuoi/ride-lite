@@ -20,6 +20,9 @@ public interface IPaymentRepository
         string invoiceNumber,
         CancellationToken cancellationToken = default);
 
+    Task<PaymentEntity?> FindTripCheckoutAsync(
+        long tripId, string idempotencyKey, CancellationToken cancellationToken);
+
     Task<bool> ExistsByIdempotencyKeyAsync(
         string idempotencyKey,
         CancellationToken cancellationToken = default);

@@ -1,4 +1,6 @@
 using BuildingBlocks.SharedKernel.Exceptions;
+using BuildingBlocks.SharedKernel.Retry;
+using Trip.Application.Features.Checkout;
 using Trip.Application.Features.Trip.Commands.CancelTrip;
 using Trip.Application.Features.Trip.Commands.ConfirmTripQuote;
 using Trip.Application.Features.Trip.Commands.DropOffTrip;
@@ -20,6 +22,16 @@ public class PaymentLifecycleHandlerTests
     private readonly FakeTripRepository _tripRepo = new();
     private readonly FakePricingService _pricingService = new();
     private readonly FakeTripServiceClients _serviceClients = new();
+    private readonly ManualClock _clock = new();
+
+    private TripCheckoutCoordinator Checkout(RetryOptions? options = null) =>
+        new(_tripRepo, _serviceClients, new RetryExecutor(options ?? new RetryOptions(), _clock));
+
+    private sealed class ManualClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
 
     private async Task<TripEntity> CreateAndStartTripAsync()
     {
@@ -85,7 +97,7 @@ public class PaymentLifecycleHandlerTests
     public async Task DropOffTrip_WhenInProgress_ShouldTransitionToPaymentPending()
     {
         var trip = await CreateAndStartTripAsync();
-        var handler = new DropOffTripHandler(_tripRepo, _serviceClients);
+        var handler = new DropOffTripHandler(_tripRepo, _serviceClients, Checkout());
 
         var result = await handler.HandleAsync(new DropOffTripCommand(trip.Id));
 
@@ -103,7 +115,7 @@ public class PaymentLifecycleHandlerTests
     {
         var trip = TripEntity.Create(1L, "Pickup", 10m, 106m, "Dropoff", 10.5m, 106.5m, 50000m, autoConfirmQuote: true);
         await _tripRepo.AddAsync(trip);
-        var handler = new DropOffTripHandler(_tripRepo, _serviceClients);
+        var handler = new DropOffTripHandler(_tripRepo, _serviceClients, Checkout());
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new DropOffTripCommand(trip.Id)));
@@ -116,7 +128,7 @@ public class PaymentLifecycleHandlerTests
     public async Task DropOffTrip_WhenCheckoutIsUnavailable_RetryUsesSavedMethodAndAttempt()
     {
         var trip = await CreateAndStartTripAsync();
-        var handler = new DropOffTripHandler(_tripRepo, _serviceClients);
+        var handler = new DropOffTripHandler(_tripRepo, _serviceClients, Checkout());
         _serviceClients.PaymentUnavailable = true;
 
         var failure = await Assert.ThrowsAsync<AppException>(() =>
@@ -125,7 +137,14 @@ public class PaymentLifecycleHandlerTests
         Assert.True(_tripRepo.Saved);
         Assert.Equal(TripStatus.PAYMENT_PENDING, trip.Status);
         var droppedOffAt = trip.DroppedOffAt;
+        Assert.Equal(RetryStatus.Pending, trip.CheckoutRetry!.Status);
+        Assert.Equal(1, trip.CheckoutRetry.Attempts);
+        Assert.InRange(trip.CheckoutRetry.NextAttemptAt!.Value, _clock.Now.UtcDateTime.AddSeconds(1), _clock.Now.UtcDateTime.AddSeconds(2));
 
+        await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(new DropOffTripCommand(trip.Id)));
+        Assert.Single(_serviceClients.CheckoutCalls);
+
+        _clock.Now = _clock.Now.AddSeconds(3);
         _serviceClients.PaymentUnavailable = false;
         var result = await handler.HandleAsync(new DropOffTripCommand(trip.Id));
         Assert.Equal(droppedOffAt, result.DroppedOffAt);
@@ -144,7 +163,7 @@ public class PaymentLifecycleHandlerTests
     public async Task DropOffTrip_WhenSelectedMethodIsUnavailable_LeavesTripInProgress()
     {
         var trip = await CreateAndStartTripAsync();
-        var handler = new DropOffTripHandler(_tripRepo, _serviceClients);
+        var handler = new DropOffTripHandler(_tripRepo, _serviceClients, Checkout());
         _serviceClients.PaymentMethodAvailable = false;
 
         var failure = await Assert.ThrowsAsync<AppException>(() =>
@@ -192,12 +211,41 @@ public class PaymentLifecycleHandlerTests
         var trip = await CreateAndStartTripAsync();
         trip.DropOff();
         trip.MarkPaymentFailed("Payment declined");
-        var handler = new RetryTripPaymentHandler(_tripRepo, _serviceClients);
+        var handler = new RetryTripPaymentHandler(_tripRepo, Checkout());
 
         var result = await handler.HandleAsync(new RetryTripPaymentCommand(trip.Id));
 
         Assert.Equal("PAYMENT_PENDING", result.Status);
         Assert.Equal(TripStatus.PAYMENT_PENDING, trip.Status);
+    }
+
+    [Fact]
+    public async Task Checkout_StopsAtConfiguredLimit_AndExplicitRetryKeepsIntent()
+    {
+        var trip = await CreateAndStartTripAsync();
+        _serviceClients.PaymentUnavailable = true;
+        var coordinator = Checkout(new RetryOptions { MaxAttempts = 2 });
+        var dropOff = new DropOffTripHandler(_tripRepo, _serviceClients, coordinator);
+        await Assert.ThrowsAsync<AppException>(() => dropOff.HandleAsync(new DropOffTripCommand(trip.Id)));
+        var attemptId = trip.PaymentAttemptId;
+
+        _clock.Now = _clock.Now.AddSeconds(3);
+        await coordinator.ProcessAsync(trip, default);
+        _clock.Now = _clock.Now.AddMinutes(2);
+        await coordinator.ProcessAsync(trip, default);
+
+        Assert.Equal(TripStatus.PAYMENT_PENDING, trip.Status);
+        Assert.Equal(new RetrySnapshot(RetryStatus.Exhausted, 2, null, RetryResult.TransientFailure,
+            TripErrors.PaymentServiceUnavailable.Code), trip.CheckoutRetry!.Snapshot());
+        Assert.Equal(2, _serviceClients.CheckoutCalls.Count);
+
+        _serviceClients.PaymentUnavailable = false;
+        var retry = new RetryTripPaymentHandler(_tripRepo, coordinator);
+        var result = await retry.HandleAsync(new RetryTripPaymentCommand(trip.Id));
+        Assert.Equal(12345L, result.PaymentId);
+        Assert.Equal(attemptId, trip.PaymentAttemptId);
+        Assert.Equal(3, _serviceClients.CheckoutCalls.Count);
+        Assert.All(_serviceClients.CheckoutCalls, call => Assert.Equal(attemptId, call.AttemptId));
     }
 
     [Fact]

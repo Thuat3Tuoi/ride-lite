@@ -7,7 +7,7 @@ using PaymentEntity = Payment.Domain.Entities.Payment;
 
 namespace Payment.Application.Features.Checkout;
 
-public sealed class CheckoutSettlement(IPaymentRepository payments, IPaymentTripClient trips)
+public sealed class CheckoutSettlement(IPaymentRepository payments, TripPaymentSynchronization synchronization)
 {
     public async Task<PaymentEntity> ConfirmCashAsync(long paymentId, CancellationToken cancellationToken)
     {
@@ -60,7 +60,6 @@ public sealed class CheckoutSettlement(IPaymentRepository payments, IPaymentTrip
             throw new AppException(PaymentErrors.InvalidCheckoutState);
         }
 
-        // A retry can finish syncing the trip after the payment was already saved.
-        await trips.MarkPaidAsync(payment.TripId, payment.Id, cancellationToken);
+        await synchronization.ProcessAsync(payment.Id, cancellationToken);
     }
 }

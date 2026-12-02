@@ -34,5 +34,9 @@ public interface ITripRepository
         CancellationToken cancellationToken = default);
 
     Task ReloadAsync(TripEntity trip, CancellationToken cancellationToken);
+
+    Task<long[]> GetDueCheckoutIdsAsync(DateTime now, CancellationToken cancellationToken);
+
+    Task<bool> SaveCheckoutRetryAsync(CancellationToken cancellationToken);
 }
 

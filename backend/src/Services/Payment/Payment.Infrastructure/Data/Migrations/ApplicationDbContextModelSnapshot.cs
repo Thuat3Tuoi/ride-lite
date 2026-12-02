@@ -237,6 +237,43 @@ namespace Payment.Infrastructure.Data.Migrations
                     b.ToTable("refunds", (string)null);
                 });
 
+            modelBuilder.Entity("Payment.Domain.Entities.TripPaymentSync", b =>
+                {
+                    b.Property<long>("PaymentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("LastErrorCode")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LastResult")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<long>("TripId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("PaymentId");
+
+                    b.HasIndex("NextAttemptAt");
+
+                    b.ToTable("trip_payment_sync", (string)null);
+                });
+
             modelBuilder.Entity("Payment.Domain.Entities.LedgerEntry", b =>
                 {
                     b.HasOne("Payment.Domain.Entities.Payment", "Payment")
@@ -264,6 +301,15 @@ namespace Payment.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("Payment.Domain.Entities.TripPaymentSync", b =>
+                {
+                    b.HasOne("Payment.Domain.Entities.Payment", null)
+                        .WithOne()
+                        .HasForeignKey("Payment.Domain.Entities.TripPaymentSync", "PaymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Payment.Domain.Entities.Payment", b =>

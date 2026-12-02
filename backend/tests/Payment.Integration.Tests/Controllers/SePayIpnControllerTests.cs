@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using BuildingBlocks.SharedKernel.Exceptions;
+using BuildingBlocks.SharedKernel.Retry;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -88,20 +89,28 @@ public sealed class SePayIpnControllerTests
         Assert.Equal(PaymentStatus.Pending, payment.Status);
 
         using var tripUnavailable = await SendAsync(client, ipnKey, invoice, transactionId, "20000.00", paymentMethod);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, tripUnavailable.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, tripUnavailable.StatusCode);
         await db.Entry(payment).ReloadAsync();
         Assert.Equal(PaymentStatus.Succeeded, payment.Status);
         Assert.Equal(transactionId, payment.ProviderTransactionId);
         var paidAt = payment.PaidAt;
+        var sync = await db.TripPaymentSyncs.AsNoTracking().SingleAsync();
+        Assert.Equal(RetryStatus.Pending, sync.Status);
+        Assert.Equal(1, sync.Attempts);
+        Assert.Equal(RetryResult.TransientFailure, sync.LastResult);
+        Assert.NotNull(sync.NextAttemptAt);
 
+        // The worker resumes synchronization without another IPN.
+        Assert.Equal((payment.TripId, payment.Id), await tripClient.PaidPayment.Task.WaitAsync(TimeSpan.FromSeconds(8)));
         using var retried = await SendAsync(client, ipnKey, invoice, transactionId, "20000", paymentMethod);
         Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
-        Assert.Equal((payment.TripId, payment.Id), tripClient.PaidPayment);
 
         using var duplicate = await SendAsync(client, ipnKey, invoice, transactionId, "20000", paymentMethod);
         Assert.Equal(HttpStatusCode.OK, duplicate.StatusCode);
         await db.Entry(payment).ReloadAsync();
         Assert.Equal(paidAt, payment.PaidAt);
+        Assert.Equal(2, tripClient.Calls);
+        Assert.Equal(1, await db.LedgerEntries.CountAsync());
     }
 
     private static async Task<HttpResponseMessage> SendAsync(
@@ -136,20 +145,21 @@ public sealed class SePayIpnControllerTests
 
     private sealed class FakeTripClient : IPaymentTripClient
     {
-        private bool _unavailable = true;
-        public (long TripId, long PaymentId) PaidPayment { get; private set; }
+        private int _calls;
+        public int Calls => Volatile.Read(ref _calls);
+        public TaskCompletionSource<(long TripId, long PaymentId)> PaidPayment { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Task<decimal> GetPayableFareAsync(long tripId, CancellationToken cancellationToken) =>
             Task.FromResult(20000m);
 
         public Task MarkPaidAsync(long tripId, long paymentId, CancellationToken cancellationToken)
         {
-            if (_unavailable)
+            if (Interlocked.Increment(ref _calls) == 1)
             {
-                _unavailable = false;
                 throw new AppException(PaymentErrors.CheckoutUnavailable);
             }
-            PaidPayment = (tripId, paymentId);
+            PaidPayment.TrySetResult((tripId, paymentId));
             return Task.CompletedTask;
         }
     }

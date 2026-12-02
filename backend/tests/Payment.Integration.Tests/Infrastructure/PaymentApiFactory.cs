@@ -14,7 +14,7 @@ namespace Payment.Integration.Tests.Infrastructure;
 
 public sealed class PaymentApiFactory : WebApplicationFactory<Program>
 {
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly SqliteConnection _connection = new($"Data Source=payment-{Guid.NewGuid():N};Mode=Memory;Cache=Shared");
     private readonly bool _enableSePay;
     internal const string IpnSecret = "integration-ipn-secret";
     public FakeEmailSender EmailSender { get; } = new();
@@ -38,7 +38,7 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
 
             // Use SQLite in-memory
             services.AddDbContext<ApplicationDbContext>(options =>
-                options.UseSqlite(_connection));
+                options.UseSqlite(_connection.ConnectionString));
 
             // Replace SMTP with Fake
             services.RemoveAll<IEmailSender>();

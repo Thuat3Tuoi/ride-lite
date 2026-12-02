@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using BuildingBlocks.SharedKernel.Retry;
 using RideLite.Security.Authentication;
 using RideLite.Security.Authorization;
 using RideLite.Security.ServiceTokens;
@@ -6,6 +7,7 @@ using Payment.Application.Features.Checkout;
 using Payment.Infrastructure;
 using Payment.Infrastructure.Services.Trip;
 using Payment.Presentation.ExceptionHandlers;
+using Payment.Presentation.Workers;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddRideLiteAuthentication();
@@ -23,6 +25,15 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 // Infrastructure
 builder.Services.AddInfrastructure(builder.Configuration);
+var retryOptions = builder.Configuration.GetSection(RetryOptions.SectionName).Get<RetryOptions>() ?? new RetryOptions();
+if (!retryOptions.IsValid())
+{
+    throw new InvalidOperationException("PaymentRetry options are invalid.");
+}
+builder.Services.AddSingleton(retryOptions);
+builder.Services.AddSingleton<RetryExecutor>();
+builder.Services.AddScoped<TripPaymentSynchronization>();
+builder.Services.AddHostedService<TripPaymentSyncWorker>();
 builder.Services.AddHttpClient<IPaymentTripClient, PaymentTripClient>("trip", client =>
 {
     var baseUrl = builder.Configuration["Checkout:TripServiceUrl"] ?? "http://localhost:5001";
