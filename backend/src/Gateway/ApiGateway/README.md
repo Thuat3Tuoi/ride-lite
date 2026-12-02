@@ -83,13 +83,28 @@ YARP bỏ tiền tố `/api` khi chuyển tiếp. Ví dụ, `GET /api/trips/123`
 
 `POST /api/trips/{id}/mark-paid` trả `404` tại Gateway. Payment gọi endpoint tương ứng của Trip bằng token service cấp qua OAuth 2.0 Client Credentials. Tương tự, Trip và MatchingPricing dùng token service riêng cho các cuộc gọi nội bộ.
 
-## 4. Kiểm tra khi gặp lỗi
+## 4. Giới hạn tần suất
+
+| Chính sách YARP | Phạm vi | Mặc định |
+| --- | --- | --- |
+| `Api` | Mỗi `sub` của JWT hợp lệ trên từng tuyến YARP và trên `GET /api/auth/me`. Request thiếu JWT hợp lệ dùng hạn mức theo IP kết nối trên cùng tuyến. | 120 request trong 60 giây |
+| `SePayCheckoutReturn` | Mỗi IP kết nối gọi `GET /api/payments/checkout-return`. | 60 request trong 60 giây |
+| `SePayIpn` | Mỗi IP kết nối gọi `POST /api/payment-notifications/sepay`. | 300 request trong 60 giây |
+
+Mỗi hạn mức dùng cửa sổ cố định. Các URL cùng khớp một tuyến YARP dùng chung hạn mức của tuyến đó, ví dụ `/api/trips/123` và `/api/trips/456`. Các tuyến health check được miễn giới hạn. Gateway lấy IP từ kết nối trực tiếp.
+
+Khi hết lượt, Gateway trả `429 Too Many Requests` dạng `application/problem+json` và header `Retry-After` tính bằng giây. Gateway từ chối ngay trước khi chuyển tiếp đến service. Request thiếu JWT hợp lệ trên tuyến yêu cầu đăng nhập trả `401` khi còn lượt.
+
+Chỉnh `PermitLimit` và `WindowSeconds` trong phần `RateLimiting` của [appsettings.json](appsettings.json), hoặc truyền biến môi trường vào tiến trình Gateway, ví dụ `RateLimiting__Api__PermitLimit=90`. Khởi động lại Gateway sau khi đổi hạn mức. Bộ đếm nằm trong bộ nhớ của từng instance Gateway.
+
+## 5. Kiểm tra khi gặp lỗi
 
 | HTTP | Kiểm tra |
 | --- | --- |
 | `401 Unauthorized` | Header `Authorization: Bearer ...`, loại token đang gửi, thời hạn, issuer, audience và kết nối từ Gateway đến OIDC discovery. |
 | `403 Forbidden` | Vai trò và ID hồ sơ trong `GET /api/auth/me`. Với API theo tài nguyên, kiểm tra ID người sở hữu hoặc tài xế được giao chuyến. |
 | `404 Not Found` | Tiền tố `/api`, phương thức HTTP, đường dẫn và ID tài nguyên. Kiểm tra route trong `appsettings.json`. |
+| `429 Too Many Requests` | Chờ theo header `Retry-After` trước khi gửi lại. Kiểm tra chính sách `RateLimiting` gắn với tuyến. |
 | `502 Bad Gateway` | Trạng thái service đích và URL đích của cluster trong Compose hoặc `appsettings.json`. |
 
 ```bash

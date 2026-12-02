@@ -1,3 +1,4 @@
+using RideLite.ApiGateway;
 using RideLite.Security.Authentication;
 using RideLite.Security.Authorization;
 using Yarp.ReverseProxy.Transforms;
@@ -5,6 +6,7 @@ using Yarp.ReverseProxy.Transforms;
 var builder = WebApplication.CreateBuilder(args);
 builder.AddRideLiteAuthentication();
 builder.Services.AddRideLiteAuthorization();
+builder.Services.AddGatewayRateLimiting(builder.Configuration);
 
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
@@ -17,6 +19,7 @@ builder.Services.AddReverseProxy()
 var app = builder.Build();
 
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapGet("/", () => "Hello World!");
@@ -33,7 +36,8 @@ app.MapGet("/api/auth/me", (HttpContext context) => Results.Ok(new
     roles = RideLiteAccess.UserRoles.Where(context.User.IsInRole),
     riderId = context.User.RiderId(),
     driverId = context.User.DriverId()
-})).RequireAuthorization(RideLiteAuthorization.UserPolicy);
+})).RequireAuthorization(RideLiteAuthorization.UserPolicy)
+    .RequireRateLimiting(GatewayRateLimiting.ApiPolicy);
 
 // Settlement updates reach Trip through the internal Payment Service call.
 app.MapPost("/api/trips/{id:long}/mark-paid", () => Results.NotFound());
