@@ -1,11 +1,14 @@
+using MatchingPricing.Domain.Enumerators;
+
 namespace MatchingPricing.Application.Abstractions.Pricing;
 
 public interface IPricingCalculator
 {
-    decimal CalculateFare(
+    (decimal Fare, double DistanceKm) CalculateFare(
         decimal pickupLatitude,
         decimal pickupLongitude,
         decimal dropoffLatitude,
-        decimal dropoffLongitude);
+        decimal dropoffLongitude,
+        PricingMethod pricingMethod);
 }
 

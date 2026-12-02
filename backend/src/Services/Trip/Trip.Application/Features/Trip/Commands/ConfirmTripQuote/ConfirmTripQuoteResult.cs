@@ -4,6 +4,8 @@ public sealed record ConfirmTripQuoteResult(
     long Id,
     string Status,
     DateTimeOffset QuoteConfirmedAt,
-    DateTimeOffset UpdatedAt
+    DateTimeOffset UpdatedAt,
+    decimal Cost,
+    string? PricingMethod
 );
 

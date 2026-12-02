@@ -45,7 +45,8 @@ public sealed class GetTripByIdHandler : IQueryHandler<GetTripByIdQuery, GetTrip
             trip.CancelledAt,
             trip.CancelledBy?.ToString(),
             trip.CancelReason,
-            trip.PaymentId
+            trip.PaymentId,
+            trip.PricingMethod
         );
     }
 }

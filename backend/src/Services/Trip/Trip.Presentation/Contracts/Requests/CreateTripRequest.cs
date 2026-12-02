@@ -9,5 +9,7 @@ public sealed record CreateTripRequest(
     decimal DropoffLatitude,
     decimal DropoffLongitude,
     decimal? ClientFare = null,
-    bool AutoConfirmQuote = false
+    bool AutoConfirmQuote = false,
+    decimal? ExpectedFare = null,
+    string? ExpectedPricingMethod = null
 );

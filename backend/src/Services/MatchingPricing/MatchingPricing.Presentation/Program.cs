@@ -3,6 +3,7 @@ using RideLite.Security.Authentication;
 using RideLite.Security.Authorization;
 using RideLite.Security.ServiceTokens;
 using MatchingPricing.Application.Features.Assignment;
+using MatchingPricing.Application.Features.Pricing;
 using MatchingPricing.Infrastructure;
 using MatchingPricing.Infrastructure.Services.Assignment;
 using MatchingPricing.Presentation.ExceptionHandlers;
@@ -30,6 +31,13 @@ if (matchingOptions.MaxRetries < 0)
 }
 
 builder.Services.AddSingleton(matchingOptions);
+var pricingOptions = builder.Configuration.GetSection("Pricing").Get<PricingOptions>() ?? new();
+if (pricingOptions.SurgeMaxNearbyDrivers < 0 || pricingOptions.DiscountMinNearbyDrivers <= pricingOptions.SurgeMaxNearbyDrivers)
+{
+    throw new InvalidOperationException("Pricing requires 0 <= SurgeMaxNearbyDrivers < DiscountMinNearbyDrivers.");
+}
+
+builder.Services.AddSingleton(pricingOptions);
 builder.Services.AddHttpClient<IDispatchTripClient, DispatchTripClient>(client =>
 {
     var baseUrl = builder.Configuration["DriverMatching:TripServiceUrl"] ?? "http://localhost:5001";

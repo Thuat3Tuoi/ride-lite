@@ -121,13 +121,13 @@ public sealed class RejectAssignmentHandler : ICommandHandler<RejectAssignmentCo
                 return;
             }
 
-            var offeredDrivers = offers.Select(offer => offer.DriverId).ToHashSet();
             var candidates = await _driverRepository.GetAvailableNearbyDriversAsync(
                 trip.PickupLatitude,
                 trip.PickupLongitude,
-                limit: offeredDrivers.Count + 1,
+                limit: 1,
+                excludedDriverIds: offers.Select(offer => offer.DriverId).Distinct().ToArray(),
                 cancellationToken: cancellationToken);
-            var nextDriver = candidates.FirstOrDefault(driver => !offeredDrivers.Contains(driver.Id));
+            var nextDriver = candidates.FirstOrDefault();
             if (nextDriver is not null)
             {
                 var nextOffer = DriverAssignment.Create(

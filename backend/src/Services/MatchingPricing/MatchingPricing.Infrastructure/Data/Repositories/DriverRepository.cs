@@ -3,6 +3,7 @@ using MatchingPricing.Application.Abstractions.Data;
 using MatchingPricing.Domain.Entities;
 using MatchingPricing.Domain.Enumerators;
 using MatchingPricing.Domain.Errors;
+using MatchingPricing.Domain.Geography;
 using MatchingPricing.Infrastructure.Data.DataContext;
 using Microsoft.EntityFrameworkCore;
 
@@ -70,34 +71,51 @@ public sealed class DriverRepository : IDriverRepository
         decimal pickupLongitude,
         double maxRadiusKm = 10.0,
         int limit = 10,
+        long[]? excludedDriverIds = null,
         CancellationToken cancellationToken = default)
     {
+        var freshnessThreshold = DateTimeOffset.UtcNow.AddHours(-1);
+        var excluded = excludedDriverIds ?? [];
+
+        if (_context.Database.IsNpgsql())
+        {
+            return await _context.Drivers.FromSql($"""
+                SELECT d.*
+                FROM drivers AS d
+                CROSS JOIN (
+                    SELECT ST_SetSRID(ST_MakePoint({(double)pickupLongitude}, {(double)pickupLatitude}), 4326)::geography AS point
+                ) AS pickup
+                WHERE d."Status" = 'available'
+                  AND d."Latitude" IS NOT NULL AND d."Longitude" IS NOT NULL
+                  AND d."LocationUpdatedAt" >= {freshnessThreshold}
+                  AND d."Id" <> ALL ({excluded})
+                  AND ST_DWithin(d."Location", pickup.point, {maxRadiusKm * 1000}, false)
+                ORDER BY ST_Distance(d."Location", pickup.point, false), d."Id"
+                LIMIT {limit}
+                """).AsNoTracking().ToListAsync(cancellationToken);
+        }
+
+        // The SQLite integration-test provider has no PostGIS geography functions.
         var drivers = await _context.Drivers
             .AsNoTracking()
             .Where(d => d.Status == DriverStatus.available &&
-                        d.Latitude != null &&
-                        d.Longitude != null)
+                        d.Location != null && d.Latitude != null && d.Longitude != null &&
+                        !excluded.Contains(d.Id))
             .ToListAsync(cancellationToken);
 
-        // Freshness: updated within last 60 minutes
-        var freshnessThreshold = DateTimeOffset.UtcNow.AddMinutes(-60);
-
-        var nearby = drivers
-            .Where(d => d.LocationUpdatedAt == null || d.LocationUpdatedAt >= freshnessThreshold)
+        return drivers
+            .Where(d => d.LocationUpdatedAt >= freshnessThreshold)
             .Select(d => new
             {
                 Driver = d,
-                Distance = CalculateDistance(
-                    (double)pickupLatitude, (double)pickupLongitude,
-                    (double)d.Latitude!.Value, (double)d.Longitude!.Value)
+                Distance = GeoDistance.KilometersBetween(pickupLatitude, pickupLongitude, d.Latitude!.Value, d.Longitude!.Value)
             })
             .Where(x => x.Distance <= maxRadiusKm)
             .OrderBy(x => x.Distance)
+            .ThenBy(x => x.Driver.Id)
             .Take(limit)
             .Select(x => x.Driver)
             .ToList();
-
-        return nearby;
     }
 
     public async Task AddAsync(
@@ -118,17 +136,5 @@ public sealed class DriverRepository : IDriverRepository
         {
             throw new AppException(MatchingPricingErrors.DriverAvailabilityConflict);
         }
-    }
-
-    private static double CalculateDistance(double lat1, double lon1, double lat2, double lon2)
-    {
-        const double R = 6371.0;
-        var dLat = (lat2 - lat1) * Math.PI / 180.0;
-        var dLon = (lon2 - lon1) * Math.PI / 180.0;
-        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
-                Math.Cos(lat1 * Math.PI / 180.0) * Math.Cos(lat2 * Math.PI / 180.0) *
-                Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
-        var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
-        return R * c;
     }
 }

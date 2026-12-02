@@ -21,6 +21,7 @@ public sealed record GetTripByIdResult(
     DateTimeOffset? CancelledAt,
     string? CancelledBy,
     string? CancelReason,
-    long? PaymentId
+    long? PaymentId,
+    string? PricingMethod
 );
 

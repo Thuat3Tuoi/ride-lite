@@ -52,7 +52,9 @@ public sealed class ConfirmTripQuoteHandler : ICommandHandler<ConfirmTripQuoteCo
             trip.Id,
             trip.Status.ToString(),
             trip.QuoteConfirmedAt!.Value,
-            trip.UpdatedAt
+            trip.UpdatedAt,
+            trip.Cost,
+            trip.PricingMethod
         );
     }
 }

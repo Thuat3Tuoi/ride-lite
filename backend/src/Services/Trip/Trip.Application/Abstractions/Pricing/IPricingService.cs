@@ -2,7 +2,7 @@ namespace Trip.Application.Abstractions.Pricing;
 
 public interface IPricingService
 {
-    Task<decimal> CalculateFareAsync(
+    Task<TripFare> CalculateFareAsync(
         decimal pickupLatitude,
         decimal pickupLongitude,
         decimal dropoffLatitude,

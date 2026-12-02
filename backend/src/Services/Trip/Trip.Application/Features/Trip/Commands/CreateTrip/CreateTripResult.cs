@@ -14,6 +14,7 @@ public sealed record CreateTripResult(
     string Status,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    bool DispatchPending = false
+    bool DispatchPending,
+    string PricingMethod
 );
 

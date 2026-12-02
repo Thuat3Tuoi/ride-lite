@@ -141,6 +141,10 @@ namespace Trip.Infrastructure.Data.Migrations
                         .HasPrecision(10, 7)
                         .HasColumnType("numeric(10,7)");
 
+                    b.Property<string>("PricingMethod")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<DateTimeOffset?>("QuoteConfirmedAt")
                         .HasColumnType("timestamp with time zone");
 

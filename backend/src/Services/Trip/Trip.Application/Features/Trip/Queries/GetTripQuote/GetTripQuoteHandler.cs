@@ -25,11 +25,12 @@ public sealed class GetTripQuoteHandler : IQueryHandler<GetTripQuoteQuery, GetTr
         );
 
         return new GetTripQuoteResult(
-            fare,
+            fare.Amount,
             query.PickupLatitude,
             query.PickupLongitude,
             query.DropoffLatitude,
-            query.DropoffLongitude
+            query.DropoffLongitude,
+            fare.PricingMethod
         );
     }
 }

@@ -17,6 +17,7 @@ public sealed class Trip
     public decimal DropoffLatitude { get; private set; }
     public decimal DropoffLongitude { get; private set; }
     public decimal Cost { get; private set; }
+    public string? PricingMethod { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public DateTimeOffset? QuoteConfirmedAt { get; private set; }
@@ -52,7 +53,8 @@ public sealed class Trip
         decimal dropoffLatitude,
         decimal dropoffLongitude,
         decimal cost,
-        bool autoConfirmQuote = true)
+        bool autoConfirmQuote = true,
+        string? pricingMethod = null)
     {
         if (riderId <= 0)
             throw new ArgumentException("Rider ID must be a positive value.");
@@ -77,6 +79,7 @@ public sealed class Trip
             DropoffLatitude = dropoffLatitude,
             DropoffLongitude = dropoffLongitude,
             Cost = cost,
+            PricingMethod = pricingMethod,
             Status = TripStatus.REQUESTED,
             _state = TripStateFactory.Instance.Requested,
             CreatedAt = now,

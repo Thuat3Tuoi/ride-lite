@@ -124,7 +124,7 @@ public class AssignmentHandlerTests
     public async Task EstimatePrice_ShouldReturnCalculatedFare()
     {
         _pricingCalculator.FixedFare = 60000m;
-        var handler = new EstimatePriceHandler(_pricingCalculator);
+        var handler = new EstimatePriceHandler(_driverRepo, _pricingCalculator, new());
         var query = new EstimatePriceQuery(10.77m, 106.69m, 10.79m, 106.72m);
 
         var result = await handler.HandleAsync(query);
@@ -132,6 +132,7 @@ public class AssignmentHandlerTests
         Assert.Equal(60000m, result.Fare);
         Assert.True(result.DistanceKm > 0);
         Assert.Equal("VND", result.Currency);
+        Assert.Equal(PricingMethod.Regular, result.PricingMethod);
     }
 
     private sealed class FakeDispatchTripClient : IDispatchTripClient

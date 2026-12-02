@@ -9,7 +9,7 @@ namespace Trip.Infrastructure.Services.Pricing;
 
 public sealed class MatchingPricingClient(HttpClient client) : IPricingService, ITripMatchingClient
 {
-    public async Task<decimal> CalculateFareAsync(
+    public async Task<TripFare> CalculateFareAsync(
         decimal pickupLatitude,
         decimal pickupLongitude,
         decimal dropoffLatitude,
@@ -29,7 +29,14 @@ public sealed class MatchingPricingClient(HttpClient client) : IPricingService, 
                 throw new AppException(TripErrors.MatchingPricingUnavailable);
             }
 
-            return Math.Round(estimate.Fare.Value, 0, MidpointRounding.AwayFromZero);
+            // Older MatchingPricing builds always quoted Regular and omitted the method.
+            var pricingMethod = estimate.PricingMethod ?? "Regular";
+            if (pricingMethod is not ("Regular" or "Surge" or "Discounted"))
+            {
+                throw new AppException(TripErrors.MatchingPricingUnavailable);
+            }
+
+            return new TripFare(Math.Round(estimate.Fare.Value, 0, MidpointRounding.AwayFromZero), pricingMethod);
         }
         catch (Exception exception) when (IsServiceUnavailable(exception, cancellationToken))
         {
@@ -71,5 +78,5 @@ public sealed class MatchingPricingClient(HttpClient client) : IPricingService, 
         exception is HttpRequestException or JsonException
         || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested;
 
-    private sealed record PriceEstimate(decimal? Fare, string? Currency);
+    private sealed record PriceEstimate(decimal? Fare, string? Currency, string? PricingMethod);
 }

@@ -155,6 +155,22 @@ dotnet run --project src/Gateway/ApiGateway/ApiGateway.csproj --launch-profile h
 
 ---
 
+### Điều phối tài xế và báo giá chuyến
+
+MatchingPricing dùng PostGIS để lấy tài xế `available` có vị trí cập nhật trong 60 phút. PostgreSQL lọc bán kính bằng `ST_DWithin` trên chỉ mục GiST, sắp theo khoảng cách rồi theo ID và áp dụng `LIMIT`. Khi tài xế từ chối, truy vấn loại các tài xế đã được mời cho chuyến trước khi chọn người kế tiếp. [Tài liệu PostGIS](https://postgis.net/docs/ST_DWithin.html)
+
+`POST /api/trip-quotes` trả `estimatedFare` và `pricingMethod`. MatchingPricing chọn chiến lược theo số tài xế đủ điều kiện trong bán kính 10 km quanh điểm đón.
+
+| Số tài xế theo cấu hình mặc định | Chiến lược | Hệ số |
+| --- | --- | --- |
+| 0 hoặc 2–4 | `Regular` | ×1 |
+| 1 | `Surge` | ×1,5 |
+| Từ 5 | `Discounted` | ×0,8 |
+
+Cấu hình ngưỡng bằng `Pricing__SurgeMaxNearbyDrivers` và `Pricing__DiscountMinNearbyDrivers` trên MatchingPricing. Đặt ngưỡng surge bằng 0 để tắt phụ thu theo nguồn cung.
+
+Khi gọi `POST /api/trips` từ màn hình báo giá, gửi cùng tọa độ và cặp `expectedFare`, `expectedPricingMethod` lấy từ kết quả xem trước. Trip đối chiếu với giá máy chủ và trả `409` mã `1015` nếu cước hoặc phương thức đã đổi. `confirm-quote` xác nhận cước và phương thức đã lưu khi tạo chuyến. Sau khi trả khách, Payment thu theo cước đó. Áp dụng migration Trip `RecordTripPricingMethod` theo mục 5 cho database hiện có.
+
 ## 7. Thanh toán tiền mặt và SePay Payment Gateway Sandbox
 
 Áp dụng [migration Payment ở mục 5, bước 3](#bước-3-áp-dụng-migration-vào-cơ-sở-dữ-liệu) cho database đã có, đến `ReconcileSettlementLedger`. API `GET /api/payment-methods` trả về danh sách cố định để khách chọn trực tiếp.

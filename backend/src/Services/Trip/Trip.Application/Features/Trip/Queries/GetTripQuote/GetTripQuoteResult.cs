@@ -5,6 +5,7 @@ public sealed record GetTripQuoteResult(
     decimal PickupLatitude,
     decimal PickupLongitude,
     decimal DropoffLatitude,
-    decimal DropoffLongitude
+    decimal DropoffLongitude,
+    string PricingMethod
 );
 

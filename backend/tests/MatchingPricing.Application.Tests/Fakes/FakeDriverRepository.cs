@@ -39,10 +39,14 @@ public sealed class FakeDriverRepository : IDriverRepository
         decimal pickupLongitude,
         double maxRadiusKm = 10.0,
         int limit = 10,
+        long[]? excludedDriverIds = null,
         CancellationToken cancellationToken = default)
     {
-        var available = Drivers.Where(d => d.Status == DriverStatus.available && d.Latitude != null && d.Longitude != null).Take(limit).ToList();
-        IReadOnlyList<Driver> result = available;
+        IReadOnlyList<Driver> result = Drivers
+            .Where(d => d.Status == DriverStatus.available && d.Latitude != null && d.Longitude != null
+                && excludedDriverIds?.Contains(d.Id) != true)
+            .Take(limit)
+            .ToList();
         return Task.FromResult(result);
     }
 

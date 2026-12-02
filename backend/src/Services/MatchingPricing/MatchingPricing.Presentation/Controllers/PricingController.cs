@@ -57,7 +57,8 @@ public sealed class PricingController : ControllerBase
         var response = new EstimatePriceResponse(
             result.Fare,
             result.DistanceKm,
-            result.Currency
+            result.Currency,
+            result.PricingMethod
         );
 
         return Ok(response);

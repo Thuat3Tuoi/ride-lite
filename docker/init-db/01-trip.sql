@@ -123,3 +123,11 @@ INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('20261202070429_QueueTripDriverRelease', '10.0.14');
 
 COMMIT;
+
+START TRANSACTION;
+ALTER TABLE trips ADD "PricingMethod" character varying(32);
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261202080408_RecordTripPricingMethod', '10.0.14');
+
+COMMIT;

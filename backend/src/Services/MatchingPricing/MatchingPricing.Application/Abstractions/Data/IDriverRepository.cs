@@ -28,6 +28,7 @@ public interface IDriverRepository
         decimal pickupLongitude,
         double maxRadiusKm = 10.0,
         int limit = 10,
+        long[]? excludedDriverIds = null,
         CancellationToken cancellationToken = default);
 
     Task AddAsync(

@@ -38,7 +38,7 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
         }
 
         // 2. Calculate fare via Pricing Service (Authoritative fare, never trust client)
-        var authoritativeCost = await _pricingService.CalculateFareAsync(
+        var fare = await _pricingService.CalculateFareAsync(
             command.PickupLatitude,
             command.PickupLongitude,
             command.DropoffLatitude,
@@ -46,9 +46,15 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
             cancellationToken
         );
 
-        if (authoritativeCost < 0)
+        if (fare.Amount < 0)
         {
             throw new AppException(TripErrors.InvalidCost);
+        }
+
+        if (command.ExpectedFare is decimal expectedFare
+            && (expectedFare != fare.Amount || command.ExpectedPricingMethod != fare.PricingMethod))
+        {
+            throw new AppException(TripErrors.QuoteChanged);
         }
 
         // 3. Create Trip entity using authoritative cost
@@ -60,8 +66,9 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
             command.DropoffAddress,
             command.DropoffLatitude,
             command.DropoffLongitude,
-            authoritativeCost,
-            command.AutoConfirmQuote
+            fare.Amount,
+            command.AutoConfirmQuote,
+            fare.PricingMethod
         );
 
         await _tripRepository.AddAsync(trip, cancellationToken);
@@ -96,7 +103,8 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
             trip.Status.ToString(),
             trip.CreatedAt,
             trip.UpdatedAt,
-            dispatchPending
+            dispatchPending,
+            fare.PricingMethod
         );
     }
 }

@@ -15,6 +15,16 @@ public sealed class CreateTripCommandValidator : AbstractValidator<CreateTripCom
             .Must(fare => !fare.HasValue || fare.Value >= 0)
             .WithState(_ => TripErrors.InvalidCost);
 
+        RuleFor(x => x.ExpectedFare)
+            .GreaterThanOrEqualTo(0)
+            .WithState(_ => TripErrors.InvalidCost);
+
+        RuleFor(x => x.ExpectedPricingMethod)
+            .Must((command, method) => command.ExpectedFare.HasValue
+                ? method is "Regular" or "Surge" or "Discounted"
+                : method is null)
+            .WithState(_ => TripErrors.InvalidQuoteExpectation);
+
         RuleFor(x => x.PickupLatitude)
             .InclusiveBetween(-90m, 90m)
             .WithState(_ => TripErrors.InvalidCoordinates);

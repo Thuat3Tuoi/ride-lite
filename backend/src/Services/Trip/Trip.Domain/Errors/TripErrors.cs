@@ -68,6 +68,12 @@ public static class TripErrors
     public static readonly ErrorCode DriverReleaseRejected = new(
         1014, "Matching and Pricing Service rejected the driver release.", ErrorType.Conflict);
 
+    public static readonly ErrorCode QuoteChanged = new(
+        1015, "The quoted fare or pricing method changed. Request a fresh quote.", ErrorType.Conflict);
+
+    public static readonly ErrorCode InvalidQuoteExpectation = new(
+        1016, "Provide the expected fare and a valid pricing method together.", ErrorType.Validation);
+
     // Rider (1020 - 1029)
     public static readonly ErrorCode RiderNotFound = new(
         1020,

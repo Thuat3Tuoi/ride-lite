@@ -39,6 +39,7 @@ public sealed class TripsController(ITripRepository trips) : ControllerBase
     [ProducesResponseType(typeof(TripResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<TripResponse>> Create(
         [FromBody] CreateTripRequest request,
@@ -59,7 +60,9 @@ public sealed class TripsController(ITripRepository trips) : ControllerBase
             request.DropoffLatitude,
             request.DropoffLongitude,
             request.ClientFare,
-            request.AutoConfirmQuote
+            request.AutoConfirmQuote,
+            request.ExpectedFare,
+            request.ExpectedPricingMethod
         );
 
         var result = await handler.HandleAsync(command, cancellationToken);
@@ -78,7 +81,8 @@ public sealed class TripsController(ITripRepository trips) : ControllerBase
             result.Status,
             result.CreatedAt,
             result.UpdatedAt,
-            DispatchPending: result.DispatchPending ? true : null
+            DispatchPending: result.DispatchPending ? true : null,
+            PricingMethod: result.PricingMethod
         );
 
         return Created(Url.Action(nameof(GetById), new { id = result.Id }), response);
@@ -494,7 +498,8 @@ public sealed class TripsController(ITripRepository trips) : ControllerBase
             result.CancelledAt,
             result.CancelledBy,
             result.CancelReason,
-            PaymentId: result.PaymentId
+            PaymentId: result.PaymentId,
+            PricingMethod: result.PricingMethod
         );
     }
 }

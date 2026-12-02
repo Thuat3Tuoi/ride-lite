@@ -40,7 +40,8 @@ public sealed class GetTripsByRiderIdHandler : IQueryHandler<GetTripsByRiderIdQu
             t.CancelledAt,
             t.CancelledBy?.ToString(),
             t.CancelReason,
-            t.PaymentId
+            t.PaymentId,
+            t.PricingMethod
         )).ToList();
 
         return new GetTripsByRiderIdResult(items);

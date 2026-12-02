@@ -54,6 +54,8 @@ public sealed class TripConfiguration : IEntityTypeConfiguration<TripEntity>
             .HasPrecision(14, 0)
             .IsRequired();
 
+        builder.Property(t => t.PricingMethod).HasMaxLength(32);
+
         builder.Property(t => t.CreatedAt)
             .IsRequired();
 

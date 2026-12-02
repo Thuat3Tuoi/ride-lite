@@ -50,6 +50,32 @@ public sealed class TripsControllerTests
         Assert.Equal("REQUESTED", result.Status);
         // Persisted price MUST be authoritative from PricingService, not 1000m!
         Assert.Equal(42001m, result.Cost);
+        Assert.Equal("Regular", result.PricingMethod);
+    }
+
+    [Fact]
+    public async Task CreateTrip_RejectsChangedQuoteAndKeepsConfirmedFare()
+    {
+        using var factory = new TripApiFactory();
+        using var client = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
+        var riderId = await CreateRiderAsync(client, "0922000099");
+        var request = new CreateTripRequest(riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m,
+            ExpectedFare: 42001m, ExpectedPricingMethod: "Surge");
+
+        using var stale = await client.PostAsJsonAsync("/trips", request);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        using var incomplete = await client.PostAsJsonAsync("/trips", request with { ExpectedPricingMethod = null });
+        Assert.Equal(HttpStatusCode.BadRequest, incomplete.StatusCode);
+
+        using var created = await client.PostAsJsonAsync("/trips", request with { ExpectedPricingMethod = "Regular" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var trip = (await created.Content.ReadFromJsonAsync<TripResponse>())!;
+        using var confirmed = await client.PostAsync($"/trips/{trip.Id}/confirm-quote", null);
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        var saved = await client.GetFromJsonAsync<TripResponse>($"/trips/{trip.Id}");
+        Assert.Equal(42001m, saved!.Cost);
+        Assert.Equal("Regular", saved.PricingMethod);
     }
 
     [Fact]

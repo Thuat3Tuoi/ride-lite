@@ -216,6 +216,7 @@ public sealed class AssignmentsControllerTests
     {
         using var factory = new MatchingPricingApiFactory();
         using var client = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
 
         var response = await client.PostAsJsonAsync("/price-estimates",
             new EstimatePriceRequest(10.7725m, 106.6980m, 10.7950m, 106.7218m));
