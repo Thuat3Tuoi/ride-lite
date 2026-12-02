@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using RideLite.Security.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Trip.Application.Abstractions.Messaging;
@@ -14,6 +16,7 @@ namespace Trip.Presentation.Controllers;
 [Route("riders")]
 public sealed class RidersController : ControllerBase
 {
+    [Authorize(Roles = RideLiteAccess.Operator)]
     [HttpPost]
     [ProducesResponseType(typeof(RiderResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -43,6 +46,7 @@ public sealed class RidersController : ControllerBase
         return Created(Url.Action(nameof(GetById), new { id = result.Id }), response);
     }
 
+    [Authorize(Roles = RideLiteAccess.Riders)]
     [HttpGet("{id:long}")]
     [ProducesResponseType(typeof(RiderResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -51,6 +55,11 @@ public sealed class RidersController : ControllerBase
         [FromServices] IQueryHandler<GetRiderByIdQuery, GetRiderByIdResult> handler,
         CancellationToken cancellationToken)
     {
+        if (!User.IsOperator() && User.RiderId() != id)
+        {
+            return Forbid();
+        }
+
         var query = new GetRiderByIdQuery(id);
         var result = await handler.HandleAsync(query, cancellationToken);
 
@@ -66,6 +75,7 @@ public sealed class RidersController : ControllerBase
         return Ok(response);
     }
 
+    [Authorize(Roles = RideLiteAccess.Operator)]
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<RiderResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<RiderResponse>>> GetAll(
@@ -89,6 +99,7 @@ public sealed class RidersController : ControllerBase
         return Ok(response);
     }
 
+    [Authorize(Roles = RideLiteAccess.Riders)]
     [HttpPut("{id:long}")]
     [ProducesResponseType(typeof(RiderResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -100,6 +111,11 @@ public sealed class RidersController : ControllerBase
         [FromServices] ICommandHandler<UpdateRiderProfileCommand, UpdateRiderProfileResult> handler,
         CancellationToken cancellationToken)
     {
+        if (!User.IsOperator() && User.RiderId() != id)
+        {
+            return Forbid();
+        }
+
         var command = new UpdateRiderProfileCommand(
             id,
             request.FullName,

@@ -1,6 +1,10 @@
+using RideLite.Security.Authentication;
+using RideLite.Security.Authorization;
 using Yarp.ReverseProxy.Transforms;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddRideLiteAuthentication();
+builder.Services.AddRideLiteAuthorization();
 
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
@@ -12,6 +16,9 @@ builder.Services.AddReverseProxy()
 
 var app = builder.Build();
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapGet("/", () => "Hello World!");
 
 app.MapGet("/api/health", () => Results.Ok(new
@@ -19,10 +26,18 @@ app.MapGet("/api/health", () => Results.Ok(new
     status = "apigateway active"
 }));
 
-// Payment confirmation and the resulting Trip update use internal service endpoints.
-app.MapPost("/api/payments/{id:long}/confirm-cash", () => Results.NotFound());
+app.MapGet("/api/auth/me", (HttpContext context) => Results.Ok(new
+{
+    issuer = context.User.FindFirst("iss")?.Value,
+    subject = context.User.Identity?.Name,
+    roles = RideLiteAccess.UserRoles.Where(context.User.IsInRole),
+    riderId = context.User.RiderId(),
+    driverId = context.User.DriverId()
+})).RequireAuthorization(RideLiteAuthorization.UserPolicy);
+
+// Settlement updates reach Trip through the internal Payment Service call.
 app.MapPost("/api/trips/{id:long}/mark-paid", () => Results.NotFound());
 
-app.MapReverseProxy();
+app.MapReverseProxy().RequireAuthorization(RideLiteAuthorization.UserPolicy);
 
 app.Run();

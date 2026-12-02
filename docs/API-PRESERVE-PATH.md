@@ -82,13 +82,13 @@ Nguồn cấu hình routing và các cluster. [ApiGateway/appsettings.json](../b
 | `GET /api/matching/health`, `GET /api/matching-pricing/health`, `GET /matching/health` | `GET /api/health/drivers` |
 | `GET /api/payment/health`, `GET /payment/health` | `GET /api/health/payments` |
 | `POST /api/payment/sepay/ipn` | `POST /api/payment-notifications/sepay` |
-| `GET /api/payment/payments/{id}` từ form SePay cũ | `GET /api/payments/{id}` |
+| `GET /api/payment/payments/{id}` từ form SePay cũ | `GET /api/payments/checkout-return` |
 
 - Gateway phục vụ health của chính nó tại `/api/health`. Các route theo nhóm lần lượt chuyển tới `/health/trips`, `/health/drivers` và `/health/payments`.
 - OpenAPI ở `/openapi/v1.json` trên từng service trong môi trường Development. Tài liệu liệt kê đường dẫn trực tiếp của service, ví dụ `/trips` và `/payment-notifications/sepay`.
 - `sepay-ipn-route` chuyển `POST /api/payment-notifications/sepay` tới `POST /payment-notifications/sepay` trên Payment Service. IPN URL cấu hình trên SePay dùng địa chỉ và path công khai của Gateway.
-- Checkout qua Gateway dùng `/api/payments/{id}/checkout`. Form SePay trả trình duyệt về `/api/payments/{id}` trên địa chỉ Gateway đã cấu hình.
-- Hai API nội bộ `POST /api/payments/{id}/confirm-cash` và `POST /api/trips/{id}/mark-paid` trả 404 qua Gateway. Backend gọi trực tiếp `POST /payments/{id}/confirm-cash` trên Payment Service sau khi thu tiền. Payment gọi `POST /trips/{id}/mark-paid` trực tiếp trên Trip Service khi đã ghi nhận thanh toán.
+- Checkout qua Gateway dùng `/api/payments/{id}/checkout` kèm Bearer. Form SePay trả trình duyệt về trang công khai `/api/payments/checkout-return`. Client dùng Bearer để đọc trạng thái qua `GET /api/payments/{id}`.
+- Sau khi thu tiền, `operator` gọi `POST /api/payments/{id}/confirm-cash` qua Gateway. Payment cập nhật Trip bằng `POST /trips/{id}/mark-paid` với token service. Route công khai `/api/trips/{id}/mark-paid` trả `404`.
 
 ## Các file cập nhật
 
@@ -110,5 +110,5 @@ Repo hiện có Gateway, ba service ASP.NET Core và Docker Compose. Phần rà 
 ## Kết quả kiểm tra và tương thích
 
 - Bộ test SQLite của Trip chuyển cách lưu `CreatedAt` trong fixture để kiểm tra được truy vấn sắp xếp theo thời gian.
-- Khi triển khai, phát hành Gateway và ba service cùng đợt. Dùng `/health` cho probe gọi thẳng service và `/api/health` cho probe gọi Gateway. Nếu form cũ chưa gửi sang SePay, mở lại checkout qua Gateway. Với giao dịch đã gửi, tra cứu trạng thái qua `GET /api/payments/{id}`.
+- Khi triển khai, phát hành Gateway và ba service cùng đợt. Dùng `/health` cho probe gọi thẳng service và `/api/health` cho probe gọi Gateway. Nếu form cũ chưa gửi sang SePay, lấy lại form qua Gateway kèm Bearer. Với giao dịch đã gửi, URL chuyển hướng cũ có thể trả `401` và client có thể tra cứu qua `GET /api/payments/{id}` kèm Bearer.
 - Truy vấn tài xế gần với dữ liệu `geography` có giá trị trả HTTP 500 ở cả Gateway và service trực tiếp vì Npgsql đang đọc trường này dưới dạng `string`. Truy vấn rỗng trả 200, và log xác nhận cả hai trường hợp đều đến đúng path MatchingPricing. [DriverRepository.cs](../backend/src/Services/MatchingPricing/MatchingPricing.Infrastructure/Data/Repositories/DriverRepository.cs)

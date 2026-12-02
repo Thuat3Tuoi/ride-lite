@@ -2,12 +2,28 @@
   "info": {
     "_postman_id": "ridelite-backend-unified-collection",
     "name": "RideLite Backend API (Unified Collection)",
-    "description": "Bộ sưu tập Postman hợp nhất toàn diện cho toàn bộ hệ thống Backend RideLite.\n\nBao gồm 4 nhóm dịch vụ:\n- 00. API Gateway & Health Checks (cổng 5000)\n- 01. Trip Service (cổng 5001)\n- 02. Matching & Pricing Service (cổng 5002)\n- 03. Payment Service (cổng 5003)\n\nBiến {{baseUrl}} mặc định trỏ vào API Gateway (http://localhost:5000). Request qua Gateway dùng prefix /api. Thao tác xác nhận tiền mặt gọi trực tiếp Payment Service tại /payments/{id}/confirm-cash.",
+    "description": "Các request nghiệp vụ đi qua API Gateway tại {{baseUrl}} với prefix /api. Đặt access token từ Keycloak vào biến accessToken. Dùng token operator cho xác nhận tiền mặt, hoàn tiền và sổ cái. Dùng token rider hoặc driver đã liên kết hồ sơ để thử quyền trên tài nguyên của mình.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{accessToken}}", "type": "string" }
+    ]
   },
   "item": [
     {
+      "name": "Danh tính tài khoản hiện tại",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/auth/me",
+        "description": "Xem subject, vai trò và ID hồ sơ từ access token đã xác minh."
+      },
+      "response": []
+    },
+    {
       "name": "00. API Gateway & Health Checks",
+      "auth": { "type": "noauth" },
       "item": [
         {
           "name": "API Gateway Health Check",
@@ -1128,11 +1144,12 @@
                 "method": "POST",
                 "header": [],
                 "url": {
-                  "raw": "{{paymentServiceUrl}}/payments/{{paymentId}}/confirm-cash",
+                  "raw": "{{baseUrl}}/api/payments/{{paymentId}}/confirm-cash",
                   "host": [
-                    "{{paymentServiceUrl}}"
+                    "{{baseUrl}}"
                   ],
                   "path": [
+                    "api",
                     "payments",
                     "{{paymentId}}",
                     "confirm-cash"
@@ -1830,6 +1847,11 @@
   ],
   "variable": [
     {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
       "key": "sepayTripId",
       "value": "",
       "type": "string"
@@ -1852,21 +1874,6 @@
     {
       "key": "baseUrl",
       "value": "http://localhost:5000",
-      "type": "string"
-    },
-    {
-      "key": "tripServiceUrl",
-      "value": "http://localhost:5001",
-      "type": "string"
-    },
-    {
-      "key": "matchingPricingServiceUrl",
-      "value": "http://localhost:5002",
-      "type": "string"
-    },
-    {
-      "key": "paymentServiceUrl",
-      "value": "http://localhost:5003",
       "type": "string"
     },
     {

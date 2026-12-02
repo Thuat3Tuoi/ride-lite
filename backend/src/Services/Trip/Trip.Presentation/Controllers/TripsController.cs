@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.Authorization;
+using RideLite.Security.Authorization;
+using Trip.Application.Abstractions.Data;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -28,8 +31,9 @@ namespace Trip.Presentation.Controllers;
 
 [ApiController]
 [Route("trips")]
-public sealed class TripsController : ControllerBase
+public sealed class TripsController(ITripRepository trips) : ControllerBase
 {
+    [Authorize(Roles = RideLiteAccess.Riders)]
     [HttpPost]
     [ProducesResponseType(typeof(TripResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -40,6 +44,11 @@ public sealed class TripsController : ControllerBase
         [FromServices] ICommandHandler<CreateTripCommand, CreateTripResult> handler,
         CancellationToken cancellationToken)
     {
+        if (!User.IsOperator() && User.RiderId() != request.RiderId)
+        {
+            return Forbid();
+        }
+
         var command = new CreateTripCommand(
             request.RiderId,
             request.PickupAddress,
@@ -74,6 +83,7 @@ public sealed class TripsController : ControllerBase
         return Created(Url.Action(nameof(GetById), new { id = result.Id }), response);
     }
 
+    [Authorize(Roles = RideLiteAccess.Riders)]
     [HttpPost("~/trip-quotes")]
     [ProducesResponseType(typeof(GetTripQuoteResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -94,6 +104,7 @@ public sealed class TripsController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.Riders)]
     [HttpPost("{id:long}/confirm-quote")]
     [ProducesResponseType(typeof(ConfirmTripQuoteResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -105,12 +116,18 @@ public sealed class TripsController : ControllerBase
         [FromServices] ICommandHandler<ConfirmTripQuoteCommand, ConfirmTripQuoteResult> handler,
         CancellationToken cancellationToken)
     {
+        if (await CheckTripAccessAsync(id, CancelledBy.RIDER, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
         var command = new ConfirmTripQuoteCommand(id);
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.Riders)]
     [HttpPost("{id:long}/reject-quote")]
     [ProducesResponseType(typeof(RejectTripQuoteResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -121,12 +138,18 @@ public sealed class TripsController : ControllerBase
         [FromServices] ICommandHandler<RejectTripQuoteCommand, RejectTripQuoteResult> handler,
         CancellationToken cancellationToken)
     {
+        if (await CheckTripAccessAsync(id, CancelledBy.RIDER, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
         var command = new RejectTripQuoteCommand(id, request?.Reason);
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.Users + "," + RideLiteAccess.MatchingService + "," + RideLiteAccess.PaymentService)]
     [HttpGet("{id:long}")]
     [ProducesResponseType(typeof(TripResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -138,9 +161,16 @@ public sealed class TripsController : ControllerBase
         var query = new GetTripByIdQuery(id);
         var result = await handler.HandleAsync(query, cancellationToken);
 
+        if (!User.IsOperator() && !User.IsInRole(RideLiteAccess.MatchingService) && !User.IsInRole(RideLiteAccess.PaymentService)
+            && !User.OwnsTrip(result.RiderId, result.DriverId))
+        {
+            return Forbid();
+        }
+
         return Ok(MapToResponse(result));
     }
 
+    [Authorize(Roles = RideLiteAccess.Users)]
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<TripResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -153,7 +183,24 @@ public sealed class TripsController : ControllerBase
         [FromServices] IQueryHandler<GetTripsByStatusQuery, GetTripsByStatusResult> statusHandler,
         CancellationToken cancellationToken)
     {
-        var trips = (riderId, driverId, status) switch
+        if (!User.IsOperator())
+        {
+            var ownRiderId = User.RiderId();
+            var ownDriverId = User.DriverId();
+            var ownsFilter = (riderId, driverId, status) switch
+            {
+                (long requestedRider, null, null) => ownRiderId == requestedRider,
+                (null, long requestedDriver, null) => ownDriverId == requestedDriver,
+                _ => false
+            };
+
+            if (!ownsFilter)
+            {
+                return Forbid();
+            }
+        }
+
+        var results = (riderId, driverId, status) switch
         {
             (long id, null, null) =>
                 (await riderHandler.HandleAsync(new GetTripsByRiderIdQuery(id), cancellationToken)).Items,
@@ -164,14 +211,15 @@ public sealed class TripsController : ControllerBase
             _ => null
         };
 
-        if (trips is null)
+        if (results is null)
         {
             return BadRequest(new { message = "Specify exactly one of riderId, driverId, or status." });
         }
 
-        return Ok(trips.Select(MapToResponse).ToList());
+        return Ok(results.Select(MapToResponse).ToList());
     }
 
+    [Authorize(Roles = RideLiteAccess.Operator + "," + RideLiteAccess.MatchingService)]
     [HttpPost("{id:long}/accept-driver")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -188,6 +236,7 @@ public sealed class TripsController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.Drivers)]
     [HttpPost("{id:long}/driver-arrived")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -197,12 +246,18 @@ public sealed class TripsController : ControllerBase
         [FromServices] ICommandHandler<DriverArriveCommand, DriverArriveResult> handler,
         CancellationToken cancellationToken)
     {
+        if (await CheckTripAccessAsync(id, CancelledBy.DRIVER, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
         var command = new DriverArriveCommand(id);
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.Drivers)]
     [HttpPost("{id:long}/start")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -212,12 +267,18 @@ public sealed class TripsController : ControllerBase
         [FromServices] ICommandHandler<StartTripCommand, StartTripResult> handler,
         CancellationToken cancellationToken)
     {
+        if (await CheckTripAccessAsync(id, CancelledBy.DRIVER, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
         var command = new StartTripCommand(id);
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.Drivers)]
     [HttpPost("{id:long}/dropoff")]
     [ProducesResponseType(typeof(DropOffTripResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -230,12 +291,18 @@ public sealed class TripsController : ControllerBase
         [FromServices] ICommandHandler<DropOffTripCommand, DropOffTripResult> handler,
         CancellationToken cancellationToken)
     {
+        if (await CheckTripAccessAsync(id, CancelledBy.DRIVER, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
         var command = new DropOffTripCommand(id, request?.PaymentMethod);
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.PaymentService)]
     [HttpPost("{id:long}/mark-paid")]
     [ProducesResponseType(typeof(MarkTripPaidResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -252,6 +319,7 @@ public sealed class TripsController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.Operator + "," + RideLiteAccess.PaymentService)]
     [HttpPost("{id:long}/payment-failed")]
     [ProducesResponseType(typeof(MarkTripPaymentFailedResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -268,6 +336,7 @@ public sealed class TripsController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.Users)]
     [HttpPost("{id:long}/retry-payment")]
     [ProducesResponseType(typeof(RetryTripPaymentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -279,12 +348,18 @@ public sealed class TripsController : ControllerBase
         [FromServices] ICommandHandler<RetryTripPaymentCommand, RetryTripPaymentResult> handler,
         CancellationToken cancellationToken)
     {
+        if (await CheckTripAccessAsync(id, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
         var command = new RetryTripPaymentCommand(id);
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.Drivers)]
     [HttpPost("{id:long}/complete")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -294,12 +369,18 @@ public sealed class TripsController : ControllerBase
         [FromServices] ICommandHandler<CompleteTripCommand, CompleteTripResult> handler,
         CancellationToken cancellationToken)
     {
+        if (await CheckTripAccessAsync(id, CancelledBy.DRIVER, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
         var command = new CompleteTripCommand(id);
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.Users)]
     [HttpPost("{id:long}/cancel")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -311,12 +392,18 @@ public sealed class TripsController : ControllerBase
         [FromServices] ICommandHandler<CancelTripCommand, CancelTripResult> handler,
         CancellationToken cancellationToken)
     {
+        if (await CheckTripAccessAsync(id, request.CancelledBy, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
         var command = new CancelTripCommand(id, request.CancelledBy, request.Reason);
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.Operator + "," + RideLiteAccess.MatchingService)]
     [HttpPost("{id:long}/no-driver")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -330,6 +417,34 @@ public sealed class TripsController : ControllerBase
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
+    }
+
+    private Task<ActionResult?> CheckTripAccessAsync(long id, CancellationToken cancellationToken) =>
+        CheckTripAccessAsync(id, null, cancellationToken);
+
+    private async Task<ActionResult?> CheckTripAccessAsync(
+        long id, CancelledBy? actingAs, CancellationToken cancellationToken)
+    {
+        if (User.IsOperator())
+        {
+            return null;
+        }
+
+        var trip = await trips.GetByIdAsync(id, cancellationToken);
+        if (trip is null)
+        {
+            return NotFound();
+        }
+
+        var allowed = actingAs switch
+        {
+            CancelledBy.RIDER => User.RiderId() == trip.RiderId,
+            CancelledBy.DRIVER => trip.DriverId is long driverId && User.DriverId() == driverId,
+            null => User.OwnsTrip(trip.RiderId, trip.DriverId),
+            _ => false
+        };
+
+        return allowed ? null : Forbid();
     }
 
     private static TripResponse MapToResponse(GetTripByIdResult result)

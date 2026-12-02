@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -6,6 +7,7 @@ using Payment.Application.Features.Checkout;
 
 namespace Payment.Presentation.Controllers;
 
+[AllowAnonymous]
 [ApiController]
 [Route("payment-notifications/sepay")]
 public sealed class SePayIpnController(CheckoutOptions options, CheckoutSettlement settlement) : ControllerBase

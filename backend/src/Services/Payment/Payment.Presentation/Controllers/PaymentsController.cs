@@ -1,3 +1,8 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
+using RideLite.Security.Authorization;
 using BuildingBlocks.SharedKernel.Exceptions;
 
 using Microsoft.AspNetCore.Http;
@@ -22,10 +27,12 @@ namespace Payment.Presentation.Controllers;
 
 [ApiController]
 [Route("payments")]
-public sealed class PaymentsController : ControllerBase
+public sealed class PaymentsController(IPaymentRepository paymentRepository, IHttpClientFactory clients) : ControllerBase
 {
     private const string GetPaymentRoute = "get-payment";
+    private const string CheckoutReturnRoute = "sepay-checkout-return";
 
+    [Authorize(Roles = RideLiteAccess.Users + "," + RideLiteAccess.TripService)]
     [HttpPost]
     [ProducesResponseType(typeof(CreatePaymentResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -35,6 +42,11 @@ public sealed class PaymentsController : ControllerBase
         [FromServices] ICommandHandler<CreatePaymentCommand, CreatePaymentResult> handler,
         CancellationToken cancellationToken)
     {
+        if (await CheckTripAccessAsync(request.TripId, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
         var command = new CreatePaymentCommand(
             request.TripId,
             request.PaymentMethod,
@@ -58,6 +70,7 @@ public sealed class PaymentsController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, response);
     }
 
+    [Authorize(Roles = RideLiteAccess.Users)]
     [HttpGet("{id:long}/checkout")]
     public async Task<IActionResult> Checkout(
         long id,
@@ -66,6 +79,11 @@ public sealed class PaymentsController : ControllerBase
         [FromServices] LinkGenerator links,
         CancellationToken cancellationToken)
     {
+        if (await CheckPaymentAccessAsync(id, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
         var payment = await payments.GetByIdAsync(id, cancellationToken)
             ?? throw new AppException(PaymentErrors.NotFound);
 
@@ -80,13 +98,20 @@ public sealed class PaymentsController : ControllerBase
             throw new AppException(PaymentErrors.CheckoutUnavailable);
         }
 
-        var returnPath = links.GetPathByRouteValues(HttpContext, GetPaymentRoute, new { id }, pathBase: "/api")
-            ?? throw new InvalidOperationException("Payment status URL could not be generated.");
+        var returnPath = links.GetPathByRouteValues(HttpContext, CheckoutReturnRoute, values: null, pathBase: "/api")
+            ?? throw new InvalidOperationException("Checkout return URL could not be generated.");
         var returnUrl = new Uri(new Uri(options.PublicBaseUrl), returnPath);
         Response.Headers.CacheControl = "no-store";
         return Content(SePayCheckoutForm.Render(payment, options, returnUrl), "text/html; charset=utf-8");
     }
 
+    [AllowAnonymous]
+    [HttpGet("checkout-return", Name = CheckoutReturnRoute)]
+    public ContentResult CheckoutReturn() => Content(
+        "Quay lại ứng dụng RideLite để kiểm tra trạng thái thanh toán.",
+        "text/plain; charset=utf-8");
+
+    [Authorize(Roles = RideLiteAccess.Operator)]
     [HttpPost("{id:long}/confirm-cash")]
     [ProducesResponseType(typeof(CompletePaymentResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<CompletePaymentResponse>> ConfirmCash(
@@ -100,6 +125,7 @@ public sealed class PaymentsController : ControllerBase
             payment.GatewayToken, payment.PaidAt, payment.UpdatedAt));
     }
 
+    [Authorize(Roles = RideLiteAccess.Users)]
     [HttpGet("{id:long}", Name = GetPaymentRoute)]
     [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -108,6 +134,11 @@ public sealed class PaymentsController : ControllerBase
         [FromServices] IQueryHandler<GetPaymentByIdQuery, GetPaymentByIdResult> handler,
         CancellationToken cancellationToken)
     {
+        if (await CheckPaymentAccessAsync(id, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
         var query = new GetPaymentByIdQuery(id);
         var result = await handler.HandleAsync(query, cancellationToken);
 
@@ -129,6 +160,7 @@ public sealed class PaymentsController : ControllerBase
         return Ok(response);
     }
 
+    [Authorize(Roles = RideLiteAccess.Users + "," + RideLiteAccess.TripService)]
     [HttpGet]
     [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -137,6 +169,11 @@ public sealed class PaymentsController : ControllerBase
         [FromServices] IQueryHandler<GetPaymentByTripIdQuery, GetPaymentByTripIdResult> handler,
         CancellationToken cancellationToken)
     {
+        if (await CheckTripAccessAsync(tripId, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
         var query = new GetPaymentByTripIdQuery(tripId);
         var result = await handler.HandleAsync(query, cancellationToken);
 
@@ -158,6 +195,7 @@ public sealed class PaymentsController : ControllerBase
         return Ok(response);
     }
 
+    [Authorize(Roles = RideLiteAccess.Operator)]
     [HttpPost("{id:long}/process")]
     [ProducesResponseType(typeof(ProcessPaymentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -180,6 +218,7 @@ public sealed class PaymentsController : ControllerBase
         return Ok(response);
     }
 
+    [Authorize(Roles = RideLiteAccess.Operator)]
     [HttpPost("{id:long}/complete")]
     [ProducesResponseType(typeof(CompletePaymentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -211,6 +250,7 @@ public sealed class PaymentsController : ControllerBase
         return Ok(response);
     }
 
+    [Authorize(Roles = RideLiteAccess.Users)]
     [HttpPost("{id:long}/cancel")]
     [ProducesResponseType(typeof(CancelPaymentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -221,6 +261,11 @@ public sealed class PaymentsController : ControllerBase
         [FromServices] ICommandHandler<CancelPaymentCommand, CancelPaymentResult> handler,
         CancellationToken cancellationToken)
     {
+        if (await CheckPaymentAccessAsync(id, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
         var command = new CancelPaymentCommand(id);
         var result = await handler.HandleAsync(command, cancellationToken);
 
@@ -232,4 +277,55 @@ public sealed class PaymentsController : ControllerBase
 
         return Ok(response);
     }
+
+    private async Task<ActionResult?> CheckPaymentAccessAsync(long paymentId, CancellationToken cancellationToken)
+    {
+        if (User.IsOperator())
+        {
+            return null;
+        }
+
+        var payment = await paymentRepository.GetByIdAsync(paymentId, cancellationToken);
+        return payment is null ? NotFound() : await CheckTripAccessAsync(payment.TripId, cancellationToken);
+    }
+
+    private async Task<ActionResult?> CheckTripAccessAsync(long tripId, CancellationToken cancellationToken)
+    {
+        if (User.IsOperator() || User.IsInRole(RideLiteAccess.TripService))
+        {
+            return null;
+        }
+
+        if (User.RiderId() is null && User.DriverId() is null)
+        {
+            return Forbid();
+        }
+
+        try
+        {
+            using var client = clients.CreateClient("trip");
+            using var response = await client.GetAsync($"trips/{tripId}", cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return NotFound();
+            }
+
+            response.EnsureSuccessStatusCode();
+            var trip = await response.Content.ReadFromJsonAsync<TripOwner>(cancellationToken);
+            if (trip is null || trip.RiderId <= 0)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+
+            return User.OwnsTrip(trip.RiderId, trip.DriverId) ? null : Forbid();
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException
+            || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+    }
+
+    private sealed record TripOwner(long RiderId, long? DriverId);
+
 }

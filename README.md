@@ -5,7 +5,7 @@
 RideLite là hệ thống backend cho ứng dụng đặt xe công nghệ (ride-hailing), được kiến trúc theo mô hình **Microservices** và tuân thủ nguyên lý **Clean Architecture** (Domain, Application, Infrastructure, Presentation) chạy trên nền tảng **.NET 10**.
 
 Hệ thống bao gồm 3 dịch vụ nghiệp vụ độc lập, 1 cổng API Gateway và thư viện hạt nhân dùng chung:
-- **ApiGateway**: Đóng vai trò là cổng truy cập tập trung, sử dụng YARP (Yet Another Reverse Proxy) để định tuyến yêu cầu tới các microservice.
+- **ApiGateway** dùng YARP để định tuyến và kiểm tra JWT Bearer do Keycloak phát hành. Mỗi service kiểm tra vai trò và quyền trên tài nguyên nghiệp vụ.
 - **Trip Service**: Quản lý thông tin hành khách (Rider), chu trình tạo và cập nhật trạng thái chuyến đi (Trip lifecycle: Requested, Accepted, DriverArrived, InProgress, Completed, Cancelled).
 - **Matching & Pricing Service**: Quản lý tài xế (Driver), tìm kiếm tài xế lân cận theo vị trí GPS, gán cuốc (Assignment) và tính toán ước tính cước phí (Pricing).
 - **Payment Service** thu cước chuyến bằng tiền mặt hoặc qua SePay Payment Gateway Sandbox. Dịch vụ cũng có API quản lý hồ sơ hoàn tiền và bút toán.
@@ -64,6 +64,8 @@ Hệ thống đã được đóng gói container hóa toàn bộ bằng Dockerfi
 ```bash
 # 1. Chuẩn bị biến môi trường
 cp .env.example .env
+
+# Điền mật khẩu quản trị Keycloak và ba client secret trong .env (xem hướng dẫn JWT)
 
 # 2. Khởi chạy toàn bộ hệ thống (PostgreSQL PostGIS, Mailpit, 3 Services, API Gateway)
 docker compose up -d --build
@@ -147,6 +149,7 @@ dotnet run --project src/Gateway/ApiGateway/ApiGateway.csproj --launch-profile h
 - **API công khai** dùng prefix `/api` khi gọi Gateway. Gateway bỏ prefix trước khi chuyển request xuống service. [Bảng định tuyến API RideLite](docs/API-PRESERVE-PATH.md)
 - **Postman Collections** nằm trong thư mục `postman/`.
   - `RideLite_Backend.postman_collection.json`: Bộ sưu tập **HỢP NHẤT** toàn bộ 4 dịch vụ (Gateway & Health Checks, Trip, Matching-Pricing, Payment) với biến `baseUrl` mặc định là `http://localhost:5000` (API Gateway).
+- Đăng nhập Keycloak bằng Authorization Code với PKCE, rồi đặt access token vào biến `accessToken` của Postman. [Cấu hình JWT và kiểm tra Gateway](docs/HUONG_DAN_CAI_DAT.md#cấu-hình-jwt-cho-api-gateway)
 
 ---
 
@@ -178,12 +181,12 @@ Khi chạy trực tiếp với cổng khác mặc định, đặt `Services__Mat
 
 1. Lấy phương thức đang khả dụng từ `GET /api/payment-methods`. Khi trả khách, gửi `POST /api/trips/{id}/dropoff` kèm `{"paymentMethod":"BANK_TRANSFER"}` hoặc mã phương thức đã chọn. Bỏ body để dùng tiền mặt (`CASH`).
 2. Trip lưu trạng thái `PAYMENT_PENDING`, yêu cầu Payment tạo giao dịch bằng cước đã lưu, rồi trả về `paymentId` và `checkoutUrl` nếu thanh toán online. Khi gặp `503`, gửi lại `dropoff` để tiếp tục cùng lần thanh toán.
-3. Với **tiền mặt**, sau khi đã thu tiền, gọi trực tiếp `POST /payments/{paymentId}/confirm-cash` trên Payment Service nội bộ (cổng `5003` khi chạy ở máy local).
-4. Với **QR ngân hàng**, **Thẻ quốc tế** hoặc **QR NAPAS**, mở `checkoutUrl` trong trình duyệt trên cùng địa chỉ Gateway. Form gửi tới SePay Sandbox có trường `payment_method` đã ký để mở thẳng phương thức khách vừa chọn.
-5. Cổng SePay chuyển trình duyệt về `GET /api/payments/{id}` để xem trạng thái. Payment Service ghi nhận thành công khi nhận IPN `ORDER_PAID` hợp lệ và đối chiếu đúng mã hóa đơn, phương thức, số tiền và tiền tệ. Nếu vừa quay về mà trạng thái còn `Pending`, tải lại trạng thái sau khi IPN được gửi tới.
+3. Với **tiền mặt**, sau khi đã thu tiền, dùng token vai trò `operator` gọi `POST /api/payments/{paymentId}/confirm-cash` qua Gateway.
+4. Với **QR ngân hàng**, **Thẻ quốc tế** hoặc **QR NAPAS**, gửi `GET` tới `checkoutUrl` kèm `Authorization: Bearer <access_token>`. Khi thử thủ công, dùng request **Xem form checkout SePay** trong Postman, lưu response thành tệp HTML và mở bằng trình duyệt để gửi form tới SePay Sandbox.
+5. SePay chuyển trình duyệt về `/api/payments/checkout-return`. Kiểm tra kết quả bằng `GET /api/payments/{id}` kèm Bearer. Payment Service ghi nhận thành công khi nhận IPN `ORDER_PAID` hợp lệ và đối chiếu đúng mã hóa đơn, phương thức, số tiền và tiền tệ. Nếu trạng thái còn `Pending`, gửi lại yêu cầu tra cứu sau khi IPN được gửi tới.
 6. Khi xác nhận thành công, Payment gọi `POST /trips/{id}/mark-paid` trực tiếp trên Trip Service. Chỉ khi Trip có trạng thái `PAID` cùng ID thanh toán hợp lệ, client mới gọi `POST /api/trips/{id}/complete` để kết thúc chuyến.
 
-API `cancel` của Payment hỗ trợ hủy giao dịch tiền mặt đang chờ thu. Hóa đơn SePay có thể vẫn thanh toán được tại cổng nên API trả `409` nếu yêu cầu hủy tại RideLite. Mở lại `checkoutUrl` của giao dịch đang chờ để tiếp tục thanh toán.
+API `cancel` của Payment hỗ trợ hủy giao dịch tiền mặt đang chờ thu. Hóa đơn SePay có thể vẫn thanh toán được tại cổng nên API trả `409` nếu yêu cầu hủy tại RideLite. Gọi lại `checkoutUrl` với Bearer để tiếp tục thanh toán giao dịch đang chờ.
 
 Chuyến cũ đã ở `PAYMENT_PENDING` trước migration có thể tiếp tục qua `POST /api/payments` với `tripId`, `paymentMethod` và `amount` bằng cước chuyến.
 

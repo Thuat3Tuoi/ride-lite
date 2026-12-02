@@ -9,10 +9,13 @@ COPY src/Services/MatchingPricing/MatchingPricing.Application/MatchingPricing.Ap
 COPY src/Services/MatchingPricing/MatchingPricing.Infrastructure/MatchingPricing.Infrastructure.csproj src/Services/MatchingPricing/MatchingPricing.Infrastructure/
 COPY src/Services/MatchingPricing/MatchingPricing.Presentation/MatchingPricing.Presentation.csproj src/Services/MatchingPricing/MatchingPricing.Presentation/
 
+COPY src/BuildingBlocks/RideLite.Security/RideLite.Security.csproj src/BuildingBlocks/RideLite.Security/
+
 RUN dotnet restore src/Services/MatchingPricing/MatchingPricing.Presentation/MatchingPricing.Presentation.csproj
 
 # Copy source code and publish
 COPY src/BuildingBlocks/SharedKernel/ src/BuildingBlocks/SharedKernel/
+COPY src/BuildingBlocks/RideLite.Security/ src/BuildingBlocks/RideLite.Security/
 COPY src/Services/MatchingPricing/ src/Services/MatchingPricing/
 
 RUN dotnet publish src/Services/MatchingPricing/MatchingPricing.Presentation/MatchingPricing.Presentation.csproj \

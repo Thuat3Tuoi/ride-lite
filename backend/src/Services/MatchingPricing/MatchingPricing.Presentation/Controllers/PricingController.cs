@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using RideLite.Security.Authorization;
 using MatchingPricing.Application.Abstractions.Messaging;
 using MatchingPricing.Application.Features.Pricing.Queries.CalculatePrice;
 using MatchingPricing.Application.Features.Pricing.Queries.EstimatePrice;
@@ -11,6 +13,7 @@ namespace MatchingPricing.Presentation.Controllers;
 [ApiController]
 public sealed class PricingController : ControllerBase
 {
+    [Authorize(Roles = RideLiteAccess.Users)]
     [HttpPost("price-calculations")]
     [ProducesResponseType(typeof(CalculatePriceResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -34,6 +37,7 @@ public sealed class PricingController : ControllerBase
         return Ok(new CalculatePriceResponse(result.Price, result.PricingMethod));
     }
 
+    [Authorize(Roles = RideLiteAccess.Users + "," + RideLiteAccess.TripService)]
     [HttpPost("price-estimates")]
     [ProducesResponseType(typeof(EstimatePriceResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<EstimatePriceResponse>> Estimate(

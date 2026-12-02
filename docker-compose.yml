@@ -1,3 +1,13 @@
+x-oidc: &oidc
+  Jwt__Authority: "${JWT_AUTHORITY:-http://localhost:${KEYCLOAK_PORT:-8085}/realms/ridelite}"
+  Jwt__Audience: "${JWT_AUDIENCE:-ridelite-api}"
+  Jwt__MetadataAddress: "${JWT_METADATA_ADDRESS-http://identity:8080/realms/ridelite/.well-known/openid-configuration}"
+  Jwt__AllowHttpMetadata: "${JWT_ALLOW_HTTP_METADATA:-true}"
+
+x-service-identity: &service-identity
+  <<: *oidc
+  ServiceIdentity__TokenEndpoint: "${JWT_TOKEN_ENDPOINT:-http://identity:8080/realms/ridelite/protocol/openid-connect/token}"
+
 services:
   postgres:
     image: postgis/postgis:17-3.5
@@ -37,7 +47,10 @@ services:
     container_name: ridelite-trip-service
     restart: unless-stopped
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      <<: *service-identity
+      ASPNETCORE_ENVIRONMENT: "${RIDELITE_ENVIRONMENT:-Development}"
+      ServiceIdentity__ClientId: "trip-service"
+      ServiceIdentity__ClientSecret: "${JWT_TRIP_CLIENT_SECRET:-}"
       Services__MatchingPricingUrl: "http://matching-pricing-service:5002"
       Services__PaymentUrl: "http://payment-service:5003"
       ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_trip;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-01052005}"
@@ -56,11 +69,14 @@ services:
     container_name: ridelite-matching-pricing-service
     restart: unless-stopped
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      <<: *service-identity
+      ASPNETCORE_ENVIRONMENT: "${RIDELITE_ENVIRONMENT:-Development}"
+      ServiceIdentity__ClientId: "matching-pricing-service"
+      ServiceIdentity__ClientSecret: "${JWT_MATCHING_CLIENT_SECRET:-}"
       ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_matching_pricing;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-01052005}"
       DriverMatching__TripServiceUrl: "http://trip-service:5001"
     ports:
-      - "${MATCHING_PORT:-5002}:5002"
+      - "127.0.0.1:${MATCHING_PORT:-5002}:5002"
     depends_on:
       postgres:
         condition: service_healthy
@@ -74,7 +90,10 @@ services:
     container_name: ridelite-payment-service
     restart: unless-stopped
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      <<: *service-identity
+      ASPNETCORE_ENVIRONMENT: "${RIDELITE_ENVIRONMENT:-Development}"
+      ServiceIdentity__ClientId: "payment-service"
+      ServiceIdentity__ClientSecret: "${JWT_PAYMENT_CLIENT_SECRET:-}"
       ConnectionStrings__Database: "Host=postgres;Port=5432;Database=ridelite_payment;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-01052005}"
       Checkout__TripServiceUrl: "http://trip-service:5001"
       Checkout__MerchantId: "${SEPAY_SANDBOX_MERCHANT_ID:-}"
@@ -102,16 +121,36 @@ services:
     container_name: ridelite-api-gateway
     restart: unless-stopped
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      <<: *oidc
+      ASPNETCORE_ENVIRONMENT: "${RIDELITE_ENVIRONMENT:-Development}"
       ReverseProxy__Clusters__trip-cluster__Destinations__trip-service__Address: "http://trip-service:5001/"
       ReverseProxy__Clusters__matching-pricing-cluster__Destinations__matching-pricing-service__Address: "http://matching-pricing-service:5002/"
       ReverseProxy__Clusters__payment-cluster__Destinations__payment-service__Address: "http://payment-service:5003/"
     ports:
-      - "${GATEWAY_PORT:-5000}:5000"
+      - "${GATEWAY_BIND_ADDRESS:-127.0.0.1}:${GATEWAY_PORT:-5000}:5000"
     depends_on:
       - trip-service
       - matching-pricing-service
       - payment-service
+    networks:
+      - ridelite-network
+
+  identity:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_HOSTNAME: "http://localhost:${KEYCLOAK_PORT:-8085}"
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: "${KEYCLOAK_ADMIN_USERNAME:-admin}"
+      KC_BOOTSTRAP_ADMIN_PASSWORD: "${KEYCLOAK_ADMIN_PASSWORD:-}"
+      JWT_TRIP_CLIENT_SECRET: "${JWT_TRIP_CLIENT_SECRET:-}"
+      JWT_MATCHING_CLIENT_SECRET: "${JWT_MATCHING_CLIENT_SECRET:-}"
+      JWT_PAYMENT_CLIENT_SECRET: "${JWT_PAYMENT_CLIENT_SECRET:-}"
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8085}:8080"
+    volumes:
+      - ./docker/keycloak/ridelite-realm.json:/opt/keycloak/data/import/ridelite-realm.json:ro
+      - ridelite-keycloak-data:/opt/keycloak/data
     networks:
       - ridelite-network
 
@@ -121,5 +160,6 @@ networks:
 
 volumes:
   ridelite-pgdata:
+  ridelite-keycloak-data:
     driver: local
 

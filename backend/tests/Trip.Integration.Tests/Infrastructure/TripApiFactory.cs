@@ -28,6 +28,7 @@ public sealed class TripApiFactory : WebApplicationFactory<Program>
     {
         builder.ConfigureTestServices(services =>
         {
+            ServiceIntegrationAuthentication.Register(services);
             services.AddHttpClient(nameof(MatchingPricingClient))
                 .ConfigurePrimaryHttpMessageHandler(() => new ServiceStub());
             services.AddHttpClient(nameof(ITripPaymentClient))

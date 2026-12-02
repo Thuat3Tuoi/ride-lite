@@ -1,10 +1,16 @@
 using System.Text.Json.Serialization;
+using RideLite.Security.Authentication;
+using RideLite.Security.Authorization;
+using RideLite.Security.ServiceTokens;
 using Payment.Application.Features.Checkout;
 using Payment.Infrastructure;
 using Payment.Infrastructure.Services.Trip;
 using Payment.Presentation.ExceptionHandlers;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddRideLiteAuthentication();
+builder.Services.AddRideLiteAuthorization();
+builder.Services.AddServiceAccessTokens();
 
 // Presentation
 builder.Services.AddControllers()
@@ -17,12 +23,12 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 // Infrastructure
 builder.Services.AddInfrastructure(builder.Configuration);
-builder.Services.AddHttpClient<IPaymentTripClient, PaymentTripClient>(client =>
+builder.Services.AddHttpClient<IPaymentTripClient, PaymentTripClient>("trip", client =>
 {
     var baseUrl = builder.Configuration["Checkout:TripServiceUrl"] ?? "http://localhost:5001";
     client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
     client.Timeout = TimeSpan.FromSeconds(5);
-});
+}).AddHttpMessageHandler<ServiceAccessTokenHandler>();
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
@@ -49,9 +55,10 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapControllers();
+app.MapControllers().RequireAuthorization();
 
 app.Run();
 

@@ -10,6 +10,34 @@ namespace Trip.Integration.Tests.Controllers;
 public sealed class RidersControllerTests
 {
     [Fact]
+    public async Task GetRiderById_RequiresAuthenticationAndOwnership()
+    {
+        using var factory = new TripApiFactory();
+        using var client = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
+
+        using var created = await client.PostAsJsonAsync("/riders", new CreateRiderRequest("Rider Owner", "0911000099"));
+        var rider = await created.Content.ReadFromJsonAsync<RiderResponse>();
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.NotNull(rider);
+
+        var path = $"/riders/{rider.Id}";
+        foreach (var (actor, status) in new[]
+        {
+            ("anonymous", HttpStatusCode.Unauthorized),
+            ($"driver:{rider.Id}", HttpStatusCode.Forbidden),
+            ($"rider:{rider.Id + 1}", HttpStatusCode.Forbidden),
+            ($"rider:{rider.Id}", HttpStatusCode.OK)
+        })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            request.Headers.Add("X-Integration-Test-Actor", actor);
+            using var response = await client.SendAsync(request);
+            Assert.Equal(status, response.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task CreateRider_WithValidData_Returns201Created()
     {
         using var factory = new TripApiFactory();

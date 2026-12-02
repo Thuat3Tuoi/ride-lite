@@ -1,10 +1,16 @@
 using System.Text.Json.Serialization;
+using RideLite.Security.Authentication;
+using RideLite.Security.Authorization;
+using RideLite.Security.ServiceTokens;
 using MatchingPricing.Application.Features.Assignment;
 using MatchingPricing.Infrastructure;
 using MatchingPricing.Infrastructure.Services.Assignment;
 using MatchingPricing.Presentation.ExceptionHandlers;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddRideLiteAuthentication();
+builder.Services.AddRideLiteAuthorization();
+builder.Services.AddServiceAccessTokens();
 
 // Presentation
 builder.Services.AddControllers()
@@ -29,7 +35,7 @@ builder.Services.AddHttpClient<IDispatchTripClient, DispatchTripClient>(client =
     var baseUrl = builder.Configuration["DriverMatching:TripServiceUrl"] ?? "http://localhost:5001";
     client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
     client.Timeout = TimeSpan.FromSeconds(5);
-});
+}).AddHttpMessageHandler<ServiceAccessTokenHandler>();
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
@@ -56,9 +62,10 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapControllers();
+app.MapControllers().RequireAuthorization();
 
 app.Run();
 

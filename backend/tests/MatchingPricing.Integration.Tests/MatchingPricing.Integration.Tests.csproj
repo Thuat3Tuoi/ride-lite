@@ -27,5 +27,9 @@
     <ProjectReference Include="..\..\src\Services\MatchingPricing\MatchingPricing.Infrastructure\MatchingPricing.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../ServiceIntegrationAuthentication.cs" Link="Infrastructure/ServiceIntegrationAuthentication.cs" />
+  </ItemGroup>
+
 </Project>
 

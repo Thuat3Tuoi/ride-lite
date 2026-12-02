@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using RideLite.Security.Authorization;
 using MatchingPricing.Application.Abstractions.Messaging;
 using MatchingPricing.Application.Features.Driver.Commands.CreateDriver;
 using MatchingPricing.Application.Features.Driver.Commands.UpdateDriverLocation;
@@ -15,6 +17,7 @@ namespace MatchingPricing.Presentation.Controllers;
 [Route("drivers")]
 public sealed class DriversController : ControllerBase
 {
+    [Authorize(Roles = RideLiteAccess.Operator)]
     [HttpPost]
     [ProducesResponseType(typeof(DriverResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -50,6 +53,7 @@ public sealed class DriversController : ControllerBase
         return Created(Url.Action(nameof(GetById), new { id = result.Id }), response);
     }
 
+    [Authorize(Roles = RideLiteAccess.Drivers)]
     [HttpGet("{id:long}")]
     [ProducesResponseType(typeof(DriverResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -58,6 +62,11 @@ public sealed class DriversController : ControllerBase
         [FromServices] IQueryHandler<GetDriverByIdQuery, GetDriverByIdResult> handler,
         CancellationToken cancellationToken)
     {
+        if (!User.IsOperator() && User.DriverId() != id)
+        {
+            return Forbid();
+        }
+
         var query = new GetDriverByIdQuery(id);
         var result = await handler.HandleAsync(query, cancellationToken);
 
@@ -78,6 +87,7 @@ public sealed class DriversController : ControllerBase
         return Ok(response);
     }
 
+    [Authorize(Roles = RideLiteAccess.Drivers)]
     [HttpPost("{id:long}/location")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -88,12 +98,18 @@ public sealed class DriversController : ControllerBase
         [FromServices] ICommandHandler<UpdateDriverLocationCommand, UpdateDriverLocationResult> handler,
         CancellationToken cancellationToken)
     {
+        if (!User.IsOperator() && User.DriverId() != id)
+        {
+            return Forbid();
+        }
+
         var command = new UpdateDriverLocationCommand(id, request.Latitude, request.Longitude);
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.Drivers)]
     [HttpPost("{id:long}/status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -104,12 +120,18 @@ public sealed class DriversController : ControllerBase
         [FromServices] ICommandHandler<UpdateDriverStatusCommand, UpdateDriverStatusResult> handler,
         CancellationToken cancellationToken)
     {
+        if (!User.IsOperator() && User.DriverId() != id)
+        {
+            return Forbid();
+        }
+
         var command = new UpdateDriverStatusCommand(id, request.Status);
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.Operator)]
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<NearbyDriverResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<NearbyDriverResponse>>> FindNearby(

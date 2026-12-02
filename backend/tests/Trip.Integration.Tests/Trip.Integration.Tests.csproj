@@ -27,5 +27,9 @@
     <ProjectReference Include="..\..\src\Services\Trip\Trip.Infrastructure\Trip.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../ServiceIntegrationAuthentication.cs" Link="Infrastructure/ServiceIntegrationAuthentication.cs" />
+  </ItemGroup>
+
 </Project>
 

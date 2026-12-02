@@ -59,13 +59,19 @@ public sealed class SePayIpnControllerTests
 
         var form = await client.GetStringAsync(checkout.CheckoutUrl!);
         Assert.Contains($"""name="payment_method" value="{paymentMethod}">""", form);
-        var returnUrl = $"https://example.test/api/payments/{payment.Id}";
+        const string returnPath = "/payments/checkout-return";
+        var returnUrl = $"https://example.test/api{returnPath}";
         var signedFields = FormattableString.Invariant(
             $"order_amount=20000,merchant=sandbox-merchant,currency=VND,operation=PURCHASE,order_description=Thanh toan chuyen RideLite {payment.TripId},order_invoice_number={invoice},payment_method={paymentMethod},success_url={returnUrl},error_url={returnUrl},cancel_url={returnUrl}");
         var expectedSignature = Convert.ToBase64String(HMACSHA256.HashData(
             Encoding.UTF8.GetBytes("sandbox-merchant-key"), Encoding.UTF8.GetBytes(signedFields)));
         var signature = Regex.Match(form, """name="signature" value="([^"]+)">""");
         Assert.Equal(expectedSignature, WebUtility.HtmlDecode(signature.Groups[1].Value));
+        using var checkoutReturn = await client.GetAsync(returnPath);
+        Assert.Equal(HttpStatusCode.OK, checkoutReturn.StatusCode);
+        Assert.Equal("text/plain", checkoutReturn.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("Quay lại ứng dụng RideLite để kiểm tra trạng thái thanh toán.",
+            await checkoutReturn.Content.ReadAsStringAsync());
 
         using var canceled = await client.PostAsync($"/payments/{payment.Id}/cancel", null);
         Assert.Equal(HttpStatusCode.Conflict, canceled.StatusCode);

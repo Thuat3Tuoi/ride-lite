@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using RideLite.Security.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Payment.Application.Abstractions.Messaging;
@@ -11,6 +13,7 @@ using Payment.Presentation.Contracts.Responses;
 
 namespace Payment.Presentation.Controllers;
 
+[Authorize(Roles = RideLiteAccess.Operator)]
 [ApiController]
 [Route("refunds")]
 public sealed class RefundsController : ControllerBase

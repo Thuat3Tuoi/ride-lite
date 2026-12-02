@@ -71,6 +71,8 @@ cp .env.example .env
 ```
 *(Tệp `.env` cho phép tùy chỉnh cổng PostgreSQL, mật khẩu, và cổng của từng microservice nếu cần).*
 
+Điền mật khẩu quản trị Keycloak và ba client secret trong `.env` trước lần khởi động đầu tiên. [Cấu hình JWT cho API Gateway](#cấu-hình-jwt-cho-api-gateway)
+
 ### Bước 2: Khởi chạy toàn bộ container
 ```bash
 docker compose up -d --build
@@ -266,6 +268,40 @@ dotnet run --project src/Gateway/ApiGateway/ApiGateway.csproj --launch-profile h
 > [!TIP]
 > Nhấn `Ctrl+C` tại từng cửa sổ terminal bất kỳ lúc nào để dừng dịch vụ đó.
 
+### Cấu hình JWT cho API Gateway
+
+Docker Compose local chạy Keycloak tại `http://localhost:8085`, dùng realm `ridelite` trong [ridelite-realm.json](../docker/keycloak/ridelite-realm.json). Keycloak đăng nhập người dùng, phát JWT, ký RS256 và đặt thời hạn access token là 15 phút. Gateway và từng service lấy khóa công khai qua OIDC discovery, kiểm tra chữ ký, issuer, audience, `sub` và thời hạn.
+
+1. Điền `KEYCLOAK_ADMIN_PASSWORD`, `JWT_TRIP_CLIENT_SECRET`, `JWT_MATCHING_CLIENT_SECRET` và `JWT_PAYMENT_CLIENT_SECRET` trong `.env`. Tạo từng giá trị riêng bằng `openssl rand -hex 32`. Realm import dùng các giá trị này để cấp thông tin xác thực cho ba service. Khi xoay secret sau lần khởi tạo đầu tiên, cập nhật client tương ứng trong Keycloak và giá trị trong `.env`.
+2. Chạy `docker compose up -d --build`. Vào Keycloak Admin Console, chuyển sang realm `ridelite`, tạo tài khoản đầu tiên và gán realm role `operator`. Đặt mật khẩu trong tab **Credentials**.
+3. Dùng access token của `operator` gọi `POST /api/riders` hoặc `POST /api/drivers` để tạo hồ sơ. Với tài khoản khách hoặc tài xế, gán realm role `rider` hoặc `driver` và lưu ID từ API vào thuộc tính `rider_id` hoặc `driver_id` của tài khoản Keycloak. Chỉ quản trị viên Keycloak được sửa hai thuộc tính này.
+
+Trong Postman, chọn **OAuth 2.0** và **Authorization Code (With PKCE)** với thông số sau. Lấy **access token** sau khi đăng nhập rồi lưu vào biến `accessToken` của collection.
+
+| Trường | Giá trị local |
+| --- | --- |
+| Client ID | `ridelite-client` |
+| Auth URL | `http://localhost:8085/realms/ridelite/protocol/openid-connect/auth` |
+| Access Token URL | `http://localhost:8085/realms/ridelite/protocol/openid-connect/token` |
+| Callback URL | `https://oauth.pstmn.io/v1/browser-callback` khi chọn **Authorize using browser** |
+| Scope | `openid` |
+| Code Challenge Method | `SHA-256` |
+
+Gọi `GET /api/auth/me` qua Gateway để xem `issuer`, `subject`, vai trò và ID hồ sơ. Thiếu token, JWT sai chữ ký hoặc hết hạn trả `401`. Token hợp lệ nhưng sai vai trò hoặc không sở hữu tài nguyên trả `403`.
+
+| Vai trò | Quyền chính |
+| --- | --- |
+| `rider` | Đọc và sửa hồ sơ của mình, tạo và xác nhận chuyến của mình, tra cứu hoặc tiếp tục thanh toán chuyến của mình. |
+| `driver` | Đọc hồ sơ, cập nhật vị trí và trạng thái của mình. Nhận hoặc từ chối đề xuất được gửi cho mình, cập nhật tiến trình chuyến được giao và đọc thanh toán liên quan. |
+| `operator` | Tạo và quản lý hồ sơ Rider hoặc Driver, vận hành chuyến, xác nhận tiền mặt, quản lý hoàn tiền và sổ cái. |
+| Tài khoản service | Dùng OAuth 2.0 Client Credentials. Trip lấy giá, điều phối và tạo giao dịch. MatchingPricing cập nhật gán tài xế. Payment cập nhật kết quả thanh toán. |
+
+Health check, `/api/payments/checkout-return` và IPN SePay nhận request không kèm Bearer. Payment Service xác thực IPN bằng `X-Secret-Key`.
+
+Khi chạy .NET trực tiếp với Keycloak local, đặt `Jwt__Authority=http://localhost:8085/realms/ridelite`, `Jwt__Audience=ridelite-api` và `Jwt__AllowHttpMetadata=true` ở môi trường `Development`. Với mỗi service, đặt `ServiceIdentity__TokenEndpoint` bằng URL access token trong bảng, `ServiceIdentity__ClientId` bằng `trip-service`, `matching-pricing-service` hoặc `payment-service` và `ServiceIdentity__ClientSecret` tương ứng.
+
+Khi triển khai với nhà cung cấp OIDC qua HTTPS, đặt `RIDELITE_ENVIRONMENT=Production`, `JWT_AUTHORITY`, `JWT_AUDIENCE`, `JWT_TOKEN_ENDPOINT` và ba client secret trong `.env`. Nếu dùng URL discovery mặc định của issuer, đặt `JWT_METADATA_ADDRESS=`. Cấu hình nhà cung cấp cấp access token riêng cho audience API, phát claim `role` và thuộc tính định danh được quản trị. Chỉ khởi chạy các service ứng dụng và hạ tầng cần thiết khi sử dụng OIDC bên ngoài.
+
 ---
 
 ## 6. Kiểm tra và xác nhận hệ thống hoạt động
@@ -297,7 +333,7 @@ Khi chạy ở môi trường `Development`, từng microservice cung cấp tài
 - Matching & Pricing Service: <http://localhost:5002/openapi/v1.json>
 - Payment Service: <http://localhost:5003/openapi/v1.json>
 
-Gọi `GET /api/payment-methods` ở cổng Gateway `5000`. Gateway bỏ prefix `/api` và chuyển thành `GET /payment-methods` tới Payment Service ở cổng `5003`. [Bảng route của Gateway](API-PRESERVE-PATH.md)
+Gọi `GET /api/payment-methods` ở cổng Gateway `5000` kèm Bearer. Sau khi xác thực, Gateway bỏ prefix `/api` và chuyển thành `GET /payment-methods` tới Payment Service ở cổng `5003`. [Bảng route của Gateway](API-PRESERVE-PATH.md)
 
 ### 6.3. Kiểm thử API bằng Postman Collection
 Dự án đã đính kèm sẵn các bộ sưu tập Postman hoàn chỉnh ngay trong thư mục `backend/`:
@@ -316,7 +352,7 @@ Dự án đã đính kèm sẵn các bộ sưu tập Postman hoàn chỉnh ngay 
 
 **Cách sử dụng:**
 1. Mở Postman -> Chọn **Import** -> Kéo thả tệp `RideLite_Backend.postman_collection.json` (hoặc các collection riêng lẻ) vào Postman.
-2. Với collection hợp nhất, biến môi trường `baseUrl` mặc định là `http://localhost:5000` (API Gateway). Bạn có thể kiểm thử toàn bộ hệ thống thông qua một cổng duy nhất!
+2. Với collection hợp nhất, `baseUrl` mặc định là `http://localhost:5000` (API Gateway). Điền access token vào biến `accessToken` trong Postman.
 3. Tiến hành gọi thử các request theo thứ tự, các biến (`riderId`, `tripId`, `driverId`, `paymentId`...) sẽ được script tự động lưu lại để dùng cho các request tiếp theo.
 
 ---

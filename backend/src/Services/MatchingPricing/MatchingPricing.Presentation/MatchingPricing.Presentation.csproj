@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../BuildingBlocks/RideLite.Security/RideLite.Security.csproj" />
     <ProjectReference Include="..\MatchingPricing.Application\MatchingPricing.Application.csproj" />
     <ProjectReference Include="..\MatchingPricing.Infrastructure\MatchingPricing.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\SharedKernel\SharedKernel.csproj" />

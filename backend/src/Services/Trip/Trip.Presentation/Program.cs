@@ -1,4 +1,7 @@
 using System.Text.Json.Serialization;
+using RideLite.Security.Authentication;
+using RideLite.Security.Authorization;
+using RideLite.Security.ServiceTokens;
 using Trip.Application.Abstractions.Payment;
 using Trip.Application.Abstractions.Pricing;
 using Trip.Infrastructure;
@@ -7,6 +10,9 @@ using Trip.Infrastructure.Services.Pricing;
 using Trip.Presentation.ExceptionHandlers;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddRideLiteAuthentication();
+builder.Services.AddRideLiteAuthorization();
+builder.Services.AddServiceAccessTokens();
 
 // Presentation
 builder.Services.AddControllers()
@@ -20,11 +26,13 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 // Infrastructure
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHttpClient<MatchingPricingClient>(client =>
-    ConfigureServiceClient(client, builder.Configuration["Services:MatchingPricingUrl"] ?? "http://localhost:5002"));
+    ConfigureServiceClient(client, builder.Configuration["Services:MatchingPricingUrl"] ?? "http://localhost:5002"))
+    .AddHttpMessageHandler<ServiceAccessTokenHandler>();
 builder.Services.AddScoped<IPricingService>(services => services.GetRequiredService<MatchingPricingClient>());
 builder.Services.AddScoped<ITripMatchingClient>(services => services.GetRequiredService<MatchingPricingClient>());
 builder.Services.AddHttpClient<ITripPaymentClient, TripPaymentClient>(client =>
-    ConfigureServiceClient(client, builder.Configuration["Services:PaymentUrl"] ?? "http://localhost:5003"));
+    ConfigureServiceClient(client, builder.Configuration["Services:PaymentUrl"] ?? "http://localhost:5003"))
+    .AddHttpMessageHandler<ServiceAccessTokenHandler>();
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
@@ -51,9 +59,10 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapControllers();
+app.MapControllers().RequireAuthorization();
 
 app.Run();
 

@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using RideLite.Security.Authorization;
 using MatchingPricing.Application.Abstractions.Messaging;
 using MatchingPricing.Application.Features.Assignment.Commands.AcceptAssignment;
 using MatchingPricing.Application.Features.Assignment.Commands.CreateAssignment;
@@ -15,6 +17,7 @@ namespace MatchingPricing.Presentation.Controllers;
 [Route("assignments")]
 public sealed class AssignmentsController : ControllerBase
 {
+    [Authorize(Roles = RideLiteAccess.TripService)]
     [HttpPost("~/internal/dispatch/{tripId:long:min(1)}")]
     public async Task<IActionResult> StartDispatch(
         long tripId,
@@ -25,6 +28,7 @@ public sealed class AssignmentsController : ControllerBase
         return NoContent();
     }
 
+    [Authorize(Roles = RideLiteAccess.Operator)]
     [HttpPost]
     [ProducesResponseType(typeof(DriverAssignmentResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -53,6 +57,7 @@ public sealed class AssignmentsController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, response);
     }
 
+    [Authorize(Roles = RideLiteAccess.Drivers)]
     [HttpPost("{id:long}/accept")]
     [ProducesResponseType(typeof(AcceptAssignmentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -65,12 +70,18 @@ public sealed class AssignmentsController : ControllerBase
         [FromServices] ICommandHandler<AcceptAssignmentCommand, AcceptAssignmentResult> handler,
         CancellationToken cancellationToken)
     {
+        if (!User.IsOperator() && User.DriverId() != request.DriverId)
+        {
+            return Forbid();
+        }
+
         var command = new AcceptAssignmentCommand(id, request.DriverId);
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.Drivers)]
     [HttpPost("{id:long}/reject")]
     [ProducesResponseType(typeof(RejectAssignmentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -83,12 +94,18 @@ public sealed class AssignmentsController : ControllerBase
         [FromServices] ICommandHandler<RejectAssignmentCommand, RejectAssignmentResult> handler,
         CancellationToken cancellationToken)
     {
+        if (!User.IsOperator() && User.DriverId() != request.DriverId)
+        {
+            return Forbid();
+        }
+
         var command = new RejectAssignmentCommand(id, request.DriverId);
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
     }
 
+    [Authorize(Roles = RideLiteAccess.Drivers)]
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<DriverAssignmentResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<DriverAssignmentResponse>>> GetByTripId(
@@ -96,10 +113,17 @@ public sealed class AssignmentsController : ControllerBase
         [FromServices] IQueryHandler<GetAssignmentsByTripIdQuery, GetAssignmentsByTripIdResult> handler,
         CancellationToken cancellationToken)
     {
+        var driverId = User.DriverId();
+        if (!User.IsOperator() && driverId is null)
+        {
+            return Forbid();
+        }
+
         var query = new GetAssignmentsByTripIdQuery(tripId);
         var result = await handler.HandleAsync(query, cancellationToken);
 
-        var response = result.Items.Select(a => new DriverAssignmentResponse(
+        var items = User.IsOperator() ? result.Items : result.Items.Where(item => item.DriverId == driverId);
+        var response = items.Select(a => new DriverAssignmentResponse(
             a.Id,
             a.TripId,
             a.DriverId,

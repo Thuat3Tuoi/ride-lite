@@ -35,7 +35,7 @@ Trip, MatchingPricing và Payment phối hợp qua HTTP từ lúc báo giá đ�
 | **7** | **Giao tiếp liên dịch vụ (Inter-service)** | Trip gọi MatchingPricing và kích hoạt thu tiền sau khi trả khách | Trip gọi MatchingPricing để tính cước và gửi đề xuất tài xế đầu tiên. Sau khi trả khách, Trip gọi Payment tạo giao dịch. Payment đọc cước đã lưu và xác nhận đã thu tiền về Trip. | <span style="color:green">**ĐẠT**</span> | Đã hoàn thành qua HTTP |
 | **8** | **Cơ chế đề xuất tài xế ($k$ lần thử)** | Nếu tài xế từ chối và $\le k$ lần $\rightarrow$ tìm tài xế khác; nếu $> k$ lần $\rightarrow$ không thành công | Sau đề xuất đầu tiên, MatchingPricing đếm lượt từ chối và tự đề xuất tài xế khả dụng gần nhất chưa được mời. Khi vượt $k$ hoặc hết ứng viên, Trip chuyển sang `NO_DRIVER_FOUND`. | <span style="color:green">**ĐẠT**</span> | Đã hoàn thành |
 | **9** | **Bước duyệt báo giá (Quote confirmation)** | Rider xem giá ước tính; Rider đồng ý $\rightarrow$ tìm tài xế, Rider từ chối $\rightarrow$ hủy | Trạng thái khởi tạo `REQUESTED`, API xem trước giá (`POST /trip-quotes`), Rider đồng ý (`POST /trips/{id}/confirm-quote` $\rightarrow$ `SEARCHING_DRIVER`), Rider từ chối (`POST /trips/{id}/reject-quote` $\rightarrow$ `CANCELLED`) | <span style="color:green">**ĐẠT XUẤT SẮC**</span> | Đã hoàn thành |
-| **10** | **API Gateway (YARP)** | Định tuyến, xác thực JWT, rate-limit, aggregation | Đã định tuyến Reverse Proxy YARP; **chưa có** xác thực JWT, rate-limit và aggregation | <span style="color:orange">**ĐẠT MỘT PHẦN**</span> | 🟡 **Trung bình** |
+| **10** | **API Gateway (YARP)** | Định tuyến, xác thực JWT, rate-limit, aggregation | Đã tích hợp Keycloak, JWT Bearer và kiểm tra vai trò, quyền tài nguyên. Còn rate-limit và aggregation | <span style="color:orange">**ĐẠT MỘT PHẦN**</span> | 🟡 **Trung bình** |
 | **11** | **Cơ sở dữ liệu & Polyglot** | Đề xuất: SQL Server (Trip), MongoDB (Matching), PostgreSQL (Payment) | Dùng 3 CSDL PostgreSQL riêng biệt (`ridelite_trip`, `ridelite_matching_pricing`, `ridelite_payment`) | <span style="color:green">**ĐẠT (Ngoại lệ)**</span> | Hợp lệ theo ghi chú trang 5 |
 | **12** | **Nghiệp vụ Payment & Idempotency** | Xử lý thanh toán, sổ cái double-entry, hoàn tiền, idempotency key chống trừ tiền 2 lần | Tiền mặt và SePay Sandbox, idempotency và kiểm tra số dư hoàn. Hồ sơ hoàn tiền và bút toán qua API riêng. | <span style="color:orange">**ĐẠT MỘT PHẦN**</span> | Chưa xác minh Sandbox trực tiếp, hoàn tiền và ghi sổ tự động còn thiếu |
 | **13** | **Message Broker (RabbitMQ)** | Truyền sự kiện bất đồng bộ qua MassTransit (`TripAccepted`, `RideCompleted`, `PaymentSettled`) | Chưa tích hợp RabbitMQ và MassTransit (PDF ghi nhận là phần mở rộng) | <span style="color:blue">**CHƯA CÓ (Mở rộng)**</span> | 🟢 **Thấp (Điểm thưởng)** |
@@ -93,10 +93,9 @@ Trip, MatchingPricing và Payment phối hợp qua HTTP từ lúc báo giá đ�
 * **Vấn đề**:
   Mục 3.1 & 3.2 của PDF quy định API Gateway phải đảm nhận: **Định tuyến (Routing)**, **Xác thực (JWT)**, **Rate Limiting**, và **Aggregation**.
 * **Đối chiếu mã nguồn**:
-  - `ApiGateway/Program.cs` hiện tại chỉ có `AddReverseProxy()`.
-  - Chưa có cấu hình `Authentication` với JWT Bearer.
+  - Keycloak phát và ký access token. Gateway và từng service dùng `RideLite.Security` xác minh chữ ký, issuer, audience, subject và thời hạn. Các service kiểm tra vai trò và quyền trên tài nguyên được yêu cầu.
   - Chưa có middleware Rate Limiter (`AddRateLimiter`).
-  - Chưa chuyển tiếp context định danh người dùng (`X-User-Id`, `X-User-Role`) từ Gateway vào các service downstream.
+  - Service nhận Bearer từ Gateway và đọc danh tính từ JWT đã xác minh. Cuộc gọi nội bộ dùng token Client Credentials.
 
 ### 3.6. Thiếu sót 5: Phần mở rộng (RabbitMQ, Outbox, OpenTelemetry)
 * **Message Broker (RabbitMQ qua MassTransit)**: Hiện chưa được cài đặt. Hệ thống chưa thể phát các sự kiện bất đồng bộ như `TripAcceptedIntegrationEvent`, `RideCompletedIntegrationEvent`, `PaymentSettledIntegrationEvent`.
@@ -123,9 +122,9 @@ flowchart TD
     end
 
     subgraph Phase2["GIAI ĐOẠN 2: Bảo mật & Hoàn thiện Gateway"]
-        B1["5. Tích hợp JWT Bearer Authentication trên ApiGateway"]
+        B1["5. Tích hợp JWT Bearer Authentication trên ApiGateway [HOÀN THÀNH ✅]"]
         B2["6. Bật Rate Limiting Middleware trên ApiGateway"]
-        B3["7. Chuyển tiếp Header X-User-Id, X-User-Role vào các Service"]
+        B3["7. Kiểm tra vai trò và quyền tài nguyên tại các service [HOÀN THÀNH ✅]"]
         B1 --> B2 --> B3
     end
 

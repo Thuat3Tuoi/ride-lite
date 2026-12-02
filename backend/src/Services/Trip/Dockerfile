@@ -9,10 +9,13 @@ COPY src/Services/Trip/Trip.Application/Trip.Application.csproj src/Services/Tri
 COPY src/Services/Trip/Trip.Infrastructure/Trip.Infrastructure.csproj src/Services/Trip/Trip.Infrastructure/
 COPY src/Services/Trip/Trip.Presentation/Trip.Presentation.csproj src/Services/Trip/Trip.Presentation/
 
+COPY src/BuildingBlocks/RideLite.Security/RideLite.Security.csproj src/BuildingBlocks/RideLite.Security/
+
 RUN dotnet restore src/Services/Trip/Trip.Presentation/Trip.Presentation.csproj
 
 # Copy source code and publish
 COPY src/BuildingBlocks/SharedKernel/ src/BuildingBlocks/SharedKernel/
+COPY src/BuildingBlocks/RideLite.Security/ src/BuildingBlocks/RideLite.Security/
 COPY src/Services/Trip/ src/Services/Trip/
 
 RUN dotnet publish src/Services/Trip/Trip.Presentation/Trip.Presentation.csproj \

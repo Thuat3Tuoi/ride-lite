@@ -26,6 +26,7 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
     {
         builder.ConfigureTestServices(services =>
         {
+            ServiceIntegrationAuthentication.Register(services);
             // Remove existing DbContext configurations
             services.RemoveAll<IDbContextOptionsConfiguration<ApplicationDbContext>>();
             services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
