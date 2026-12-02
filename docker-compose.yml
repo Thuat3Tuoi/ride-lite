@@ -4,8 +4,15 @@ x-oidc: &oidc
   Jwt__MetadataAddress: "${JWT_METADATA_ADDRESS-http://identity:8080/realms/ridelite/.well-known/openid-configuration}"
   Jwt__AllowHttpMetadata: "${JWT_ALLOW_HTTP_METADATA:-true}"
 
+x-telemetry: &telemetry
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+  OTEL_METRIC_EXPORT_INTERVAL: "5000"
+
 x-service-identity: &service-identity
   <<: *oidc
+  RabbitMq__Host: rabbitmq
+  RabbitMq__Username: ridelite
+  RabbitMq__Password: "${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}"
   ServiceIdentity__TokenEndpoint: "${JWT_TOKEN_ENDPOINT:-http://identity:8080/realms/ridelite/protocol/openid-connect/token}"
 
 services:
@@ -57,7 +64,7 @@ services:
     container_name: ridelite-trip-service
     restart: unless-stopped
     environment:
-      <<: *service-identity
+      <<: [*service-identity, *telemetry]
       ASPNETCORE_ENVIRONMENT: "${RIDELITE_ENVIRONMENT:-Development}"
       ServiceIdentity__ClientId: "trip-service"
       ServiceIdentity__ClientSecret: "${JWT_TRIP_CLIENT_SECRET:-}"
@@ -80,7 +87,7 @@ services:
     container_name: ridelite-matching-pricing-service
     restart: unless-stopped
     environment:
-      <<: *service-identity
+      <<: [*service-identity, *telemetry]
       ASPNETCORE_ENVIRONMENT: "${RIDELITE_ENVIRONMENT:-Development}"
       ServiceIdentity__ClientId: "matching-pricing-service"
       ServiceIdentity__ClientSecret: "${JWT_MATCHING_CLIENT_SECRET:-}"
@@ -102,7 +109,7 @@ services:
     container_name: ridelite-payment-service
     restart: unless-stopped
     environment:
-      <<: *service-identity
+      <<: [*service-identity, *telemetry]
       ASPNETCORE_ENVIRONMENT: "${RIDELITE_ENVIRONMENT:-Development}"
       ServiceIdentity__ClientId: "payment-service"
       ServiceIdentity__ClientSecret: "${JWT_PAYMENT_CLIENT_SECRET:-}"
@@ -134,7 +141,7 @@ services:
     container_name: ridelite-api-gateway
     restart: unless-stopped
     environment:
-      <<: *oidc
+      <<: [*oidc, *telemetry]
       ASPNETCORE_ENVIRONMENT: "${RIDELITE_ENVIRONMENT:-Development}"
       ReverseProxy__Clusters__trip-cluster__Destinations__trip-service__Address: "http://trip-service:5001/"
       ReverseProxy__Clusters__matching-pricing-cluster__Destinations__matching-pricing-service__Address: "http://matching-pricing-service:5002/"
@@ -167,11 +174,54 @@ services:
     networks:
       - ridelite-network
 
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ridelite
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}"
+    ports:
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - ridelite-rabbitmq-data:/var/lib/rabbitmq
+      - ./docker/rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+    networks:
+      - ridelite-network
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.128.0
+    command: ["--config=/etc/otelcol/ridelite.yml"]
+    volumes:
+      - ./docker/observability/otel-collector.yml:/etc/otelcol/ridelite.yml:ro
+    networks:
+      - ridelite-network
+
+  jaeger:
+    image: jaegertracing/jaeger:2.7.0
+    ports:
+      - "127.0.0.1:${JAEGER_PORT:-16686}:16686"
+    networks:
+      - ridelite-network
+
+  prometheus:
+    image: prom/prometheus:v3.4.2
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./docker/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./docker/observability/ridelite-rules.yml:/etc/prometheus/ridelite-rules.yml:ro
+      - ridelite-prometheus-data:/prometheus
+    networks:
+      - ridelite-network
+
 networks:
   ridelite-network:
     driver: bridge
 
 volumes:
+  ridelite-rabbitmq-data:
+  ridelite-prometheus-data:
   ridelite-pgdata:
   ridelite-keycloak-data:
     driver: local

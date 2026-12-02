@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using RideLite.Messaging;
 using Microsoft.AspNetCore.Authorization;
 using RideLite.Security.Authorization;
 using MatchingPricing.Application.Abstractions.Messaging;
@@ -25,8 +27,16 @@ public sealed class AssignmentsController : ControllerBase
         [FromServices] ICommandHandler<StartDispatchCommand, bool> handler,
         CancellationToken cancellationToken)
     {
-        await handler.HandleAsync(new StartDispatchCommand(tripId), cancellationToken);
-        return NoContent();
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            await handler.HandleAsync(new StartDispatchCommand(tripId), cancellationToken);
+            return NoContent();
+        }
+        finally
+        {
+            RideLiteTelemetry.MatchingDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds);
+        }
     }
 
     [Authorize(Roles = RideLiteAccess.TripService)]

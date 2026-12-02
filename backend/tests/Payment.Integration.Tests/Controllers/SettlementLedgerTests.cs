@@ -88,6 +88,7 @@ public sealed class SettlementLedgerTests
         using var mismatch = await client.PostAsJsonAsync("/payment-notifications/sepay", ipn);
         Assert.Equal(HttpStatusCode.BadRequest, mismatch.StatusCode);
         Assert.False(await db.LedgerEntries.AnyAsync());
+        Assert.False(await db.Outbox.AnyAsync());
 
         var matched = ipn with { transaction = ipn.transaction with { transaction_amount = 37881m } };
         using var accepted = await client.PostAsJsonAsync("/payment-notifications/sepay", matched);
@@ -98,6 +99,9 @@ public sealed class SettlementLedgerTests
         Assert.Equal(paymentId, entry.PaymentId);
         Assert.Equal(37881m, entry.Amount);
         Assert.Equal("SEPAY_CLEARING", entry.DebitAccount);
+        var paymentSettled = await db.Outbox.SingleAsync();
+        Assert.Equal("payment.settled", paymentSettled.Name);
+        Assert.Null(paymentSettled.PublishedAt);
     }
 
     [Theory]
@@ -148,6 +152,7 @@ public sealed class SettlementLedgerTests
 
         var entriesBeforeRetry = isRefund ? 1 : 0;
         Assert.Equal(entriesBeforeRetry, await db.LedgerEntries.CountAsync());
+        Assert.Equal(entriesBeforeRetry, await db.Outbox.CountAsync());
         Assert.Equal(entriesBeforeRetry, await db.TripPaymentSyncs.CountAsync());
         await db.Database.ExecuteSqlRawAsync("DROP TRIGGER reject_posting;");
         using var recovered = await ConfirmAsync();

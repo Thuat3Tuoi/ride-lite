@@ -1,11 +1,13 @@
 using MatchingPricing.Domain.Entities;
+using MatchingPricing.Domain.Enumerators;
 using Microsoft.EntityFrameworkCore;
+using RideLite.Messaging;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;
 
 namespace MatchingPricing.Infrastructure.Data.DataContext;
 
-public sealed class ApplicationDbContext : DbContext
+public sealed class ApplicationDbContext : EventDbContext
 {
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)
@@ -14,6 +16,18 @@ public sealed class ApplicationDbContext : DbContext
 
     public DbSet<Driver> Drivers => Set<Driver>();
     public DbSet<DriverAssignment> DriverAssignments => Set<DriverAssignment>();
+
+    protected override IEnumerable<OutboxMessage> GetEvents()
+    {
+        foreach (var entry in ChangeTracker.Entries<DriverAssignment>())
+        {
+            if (ChangedTo(entry, entry.Property(row => row.Status), AssignmentStatus.ACCEPTED))
+            {
+                yield return OutboxMessage.Create(RideEventNames.TripAccepted, entry.Entity.TripId,
+                    new DriverAssigned(entry.Entity.DriverId));
+            }
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

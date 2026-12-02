@@ -518,3 +518,31 @@ INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('20261202073044_RecordSePayReconciliation', '10.0.14');
 
 COMMIT;
+
+START TRANSACTION;
+CREATE TABLE event_inbox (
+    "Id" uuid NOT NULL,
+    "Name" text NOT NULL,
+    "TripId" bigint NOT NULL,
+    "ProcessedAt" timestamp with time zone NOT NULL,
+    CONSTRAINT "PK_event_inbox" PRIMARY KEY ("Id")
+);
+
+CREATE TABLE event_outbox (
+    "Id" uuid NOT NULL,
+    "Name" text NOT NULL,
+    "TripId" bigint NOT NULL,
+    "Payload" text NOT NULL,
+    "TraceParent" text,
+    "TraceState" text,
+    "CreatedAt" timestamp with time zone NOT NULL,
+    "PublishedAt" timestamp with time zone,
+    CONSTRAINT "PK_event_outbox" PRIMARY KEY ("Id")
+);
+
+CREATE INDEX "IX_event_outbox_CreatedAt_Id" ON event_outbox ("CreatedAt", "Id") WHERE "PublishedAt" IS NULL;
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261202083317_AddRideEventDelivery', '10.0.14');
+
+COMMIT;

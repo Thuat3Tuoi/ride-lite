@@ -131,3 +131,43 @@ INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('20261202080408_RecordTripPricingMethod', '10.0.14');
 
 COMMIT;
+
+START TRANSACTION;
+CREATE TABLE event_inbox (
+    "Id" uuid NOT NULL,
+    "Name" text NOT NULL,
+    "TripId" bigint NOT NULL,
+    "ProcessedAt" timestamp with time zone NOT NULL,
+    CONSTRAINT "PK_event_inbox" PRIMARY KEY ("Id")
+);
+
+CREATE TABLE event_outbox (
+    "Id" uuid NOT NULL,
+    "Name" text NOT NULL,
+    "TripId" bigint NOT NULL,
+    "Payload" text NOT NULL,
+    "TraceParent" text,
+    "TraceState" text,
+    "CreatedAt" timestamp with time zone NOT NULL,
+    "PublishedAt" timestamp with time zone,
+    CONSTRAINT "PK_event_outbox" PRIMARY KEY ("Id")
+);
+
+CREATE TABLE trip_compensations (
+    "TripId" bigint NOT NULL,
+    "Id" uuid NOT NULL,
+    "PaymentId" bigint NOT NULL,
+    "Amount" numeric(14,0) NOT NULL,
+    "RefundId" bigint,
+    "RequestedAt" timestamp with time zone NOT NULL,
+    "CompletedAt" timestamp with time zone,
+    CONSTRAINT "PK_trip_compensations" PRIMARY KEY ("TripId"),
+    CONSTRAINT "FK_trip_compensations_trips_TripId" FOREIGN KEY ("TripId") REFERENCES trips ("Id") ON DELETE CASCADE
+);
+
+CREATE INDEX "IX_event_outbox_CreatedAt_Id" ON event_outbox ("CreatedAt", "Id") WHERE "PublishedAt" IS NULL;
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261202083317_AddRideEventDelivery', '10.0.14');
+
+COMMIT;

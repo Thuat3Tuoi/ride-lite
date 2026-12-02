@@ -1,9 +1,11 @@
+using RideLite.Messaging;
 using RideLite.ApiGateway;
 using RideLite.Security.Authentication;
 using RideLite.Security.Authorization;
 using Yarp.ReverseProxy.Transforms;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddRideLiteTelemetry(builder.Configuration, "ridelite-gateway");
 builder.AddRideLiteAuthentication();
 builder.Services.AddRideLiteAuthorization();
 builder.Services.AddGatewayRateLimiting(builder.Configuration);

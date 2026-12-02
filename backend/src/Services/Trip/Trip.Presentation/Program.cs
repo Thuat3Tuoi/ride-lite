@@ -1,3 +1,6 @@
+using Trip.Infrastructure.Data.DataContext;
+using Trip.Infrastructure.Services.Messaging;
+using RideLite.Messaging;
 using System.Text.Json.Serialization;
 using BuildingBlocks.SharedKernel.Retry;
 using RideLite.Security.Authentication;
@@ -30,6 +33,8 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 // Infrastructure
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddRideLiteTelemetry(builder.Configuration, "ridelite-trip");
+builder.Services.AddRideLiteMessaging<ApplicationDbContext, TripEventHandler>(builder.Configuration, "ridelite.trip");
 var retryOptions = builder.Configuration.GetSection(RetryOptions.SectionName).Get<RetryOptions>() ?? new RetryOptions();
 if (!retryOptions.IsValid())
 {
@@ -66,6 +71,15 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+app.Use(async (context, next) =>
+{
+    await next(context);
+    if (HttpMethods.IsPost(context.Request.Method) && context.Request.Path == "/trips")
+    {
+        RideLiteTelemetry.BookingRequests.Add(1,
+            new KeyValuePair<string, object?>("outcome", context.Response.StatusCode < 400 ? "success" : "failed"));
+    }
+});
 app.UseExceptionHandler();
 app.Use(async (context, next) =>
 {

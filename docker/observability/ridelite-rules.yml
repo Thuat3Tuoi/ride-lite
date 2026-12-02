@@ -1,0 +1,11 @@
+groups:
+  - name: ridelite
+    rules:
+      - record: ridelite:booking_success_ratio
+        expr: (sum(increase(ridelite_booking_requests_total{outcome="success"}[15m])) or vector(0)) / sum(increase(ridelite_booking_requests_total[15m]))
+      - record: ridelite:payment_failure_ratio
+        expr: (sum(increase(ridelite_payment_requests_total{outcome="failed"}[15m])) or vector(0)) / sum(increase(ridelite_payment_requests_total[15m]))
+      - record: ridelite:matching_duration_p95_seconds
+        expr: histogram_quantile(0.95, sum by (le) (rate(ridelite_matching_duration_seconds_bucket[15m])))
+      - record: ridelite:http_duration_p95_seconds
+        expr: histogram_quantile(0.95, sum by (service_name, le) (rate(http_server_request_duration_seconds_bucket[15m])))

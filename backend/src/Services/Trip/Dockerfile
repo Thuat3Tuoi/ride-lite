@@ -11,12 +11,16 @@ COPY src/Services/Trip/Trip.Presentation/Trip.Presentation.csproj src/Services/T
 
 COPY src/BuildingBlocks/RideLite.Security/RideLite.Security.csproj src/BuildingBlocks/RideLite.Security/
 
+COPY src/BuildingBlocks/RideLite.Messaging/RideLite.Messaging.csproj src/BuildingBlocks/RideLite.Messaging/
+
 RUN dotnet restore src/Services/Trip/Trip.Presentation/Trip.Presentation.csproj
 
 # Copy source code and publish
 COPY src/BuildingBlocks/SharedKernel/ src/BuildingBlocks/SharedKernel/
 COPY src/BuildingBlocks/RideLite.Security/ src/BuildingBlocks/RideLite.Security/
 COPY src/Services/Trip/ src/Services/Trip/
+
+COPY src/BuildingBlocks/RideLite.Messaging/ src/BuildingBlocks/RideLite.Messaging/
 
 RUN dotnet publish src/Services/Trip/Trip.Presentation/Trip.Presentation.csproj \
     -c Release \

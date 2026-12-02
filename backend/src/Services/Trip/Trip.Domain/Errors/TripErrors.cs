@@ -74,6 +74,9 @@ public static class TripErrors
     public static readonly ErrorCode InvalidQuoteExpectation = new(
         1016, "Provide the expected fare and a valid pricing method together.", ErrorType.Validation);
 
+    public static readonly ErrorCode CompensationRequiresPayment = new(
+        1017, "Only a trip with a confirmed payment can request compensation.", ErrorType.Conflict);
+
     // Rider (1020 - 1029)
     public static readonly ErrorCode RiderNotFound = new(
         1020,

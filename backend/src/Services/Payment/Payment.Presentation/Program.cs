@@ -1,3 +1,6 @@
+using Payment.Infrastructure.Data.DataContext;
+using Payment.Infrastructure.Services.Messaging;
+using RideLite.Messaging;
 using System.Text.Json.Serialization;
 using BuildingBlocks.SharedKernel.Retry;
 using RideLite.Security.Authentication;
@@ -26,6 +29,8 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 // Infrastructure
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddRideLiteTelemetry(builder.Configuration, "ridelite-payment");
+builder.Services.AddRideLiteMessaging<ApplicationDbContext, PaymentEventHandler>(builder.Configuration, "ridelite.payment");
 var retryOptions = builder.Configuration.GetSection(RetryOptions.SectionName).Get<RetryOptions>() ?? new RetryOptions();
 if (!retryOptions.IsValid())
 {
@@ -53,6 +58,17 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+app.Use(async (context, next) =>
+{
+    await next(context);
+    if (HttpMethods.IsPost(context.Request.Method) && (context.Request.Path == "/payment-notifications/sepay"
+            || (context.Request.Path.StartsWithSegments("/payments")
+                && context.Request.Path.Value?.EndsWith("/confirm-cash", StringComparison.OrdinalIgnoreCase) == true)))
+    {
+        RideLiteTelemetry.PaymentRequests.Add(1,
+            new KeyValuePair<string, object?>("outcome", context.Response.StatusCode < 400 ? "success" : "failed"));
+    }
+});
 app.UseExceptionHandler();
 app.Use(async (context, next) =>
 {

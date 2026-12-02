@@ -28,7 +28,9 @@ public sealed class DriverAssignmentRepository : IDriverAssignmentRepository
         Func<Task<TResult>> action,
         CancellationToken cancellationToken)
     {
-        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = _context.Database.CurrentTransaction is null
+            ? await _context.Database.BeginTransactionAsync(cancellationToken)
+            : null;
         if (_context.Database.IsNpgsql())
         {
             // Every assignment writer takes this lock before reading the trip's offer history.
@@ -38,7 +40,10 @@ public sealed class DriverAssignmentRepository : IDriverAssignmentRepository
         }
 
         var result = await action();
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
         
         return result;
     }

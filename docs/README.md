@@ -9,7 +9,7 @@ Thư mục này chứa toàn bộ các văn bản, tài liệu đặc tả yêu 
 | STT | Tài liệu | Định dạng | Mô tả nội dung |
 | :-: | :--- | :-: | :--- |
 | 1 | [RideLite-KienTrucPhanMem.pdf](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/docs/RideLite-KienTrucPhanMem.pdf) | PDF | **Đề tài & Yêu cầu Đồ án**: Đặc tả yêu cầu kiến trúc hệ thống chia sẻ chuyến đi quy mô nhỏ của giảng viên (Kiến trúc Microservices, Clean Architecture, Design Patterns, Công thức tính giá, Cơ sở dữ liệu). |
-| 2 | [Báo cáo đối chiếu yêu cầu](BAO_CAO_DOI_CHIEU_YEU_CAU.md) | Markdown | Đối chiếu từng yêu cầu của PDF với mã nguồn, kết quả chạy qua Gateway và giải pháp có tiêu chí nghiệm thu. |
+| 2 | [Báo cáo đối chiếu yêu cầu](BAO_CAO_DOI_CHIEU_YEU_CAU.md) | Markdown | Liệt kê các yêu cầu backend đã đạt và chưa đạt theo từng mục của đề bài. |
 | 3 | [HUONG_DAN_CAI_DAT.md](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/docs/HUONG_DAN_CAI_DAT.md) | Markdown | **Hướng dẫn cài đặt & vận hành**: Hướng dẫn chi tiết thiết lập môi trường .NET 10, khởi tạo 3 cơ sở dữ liệu PostgreSQL, áp dụng Migration EF Core và chạy các Microservices / API Gateway. |
 
 ---
@@ -22,7 +22,7 @@ Thư mục này chứa toàn bộ các văn bản, tài liệu đặc tả yêu 
 
 ### 2. [Báo cáo đối chiếu yêu cầu](BAO_CAO_DOI_CHIEU_YEU_CAU.md)
 
-Báo cáo ghi rõ phiên bản được khảo sát, kết quả bộ test .NET và các luồng đã chạy trên PostgreSQL/PostGIS với Keycloak. Phần giải pháp nêu thứ tự xử lý sổ cái, thanh toán, điều phối tài xế, giao diện và các hạng mục mở rộng của đề bài.
+Phạm vi đánh giá gồm kiến trúc backend, nghiệp vụ đặt xe và thanh toán, mẫu thiết kế, bảo mật và độ tin cậy. Giao diện Rider/Driver là phần tùy chọn.
 
 ### 3. [Hướng dẫn cài đặt: HUONG_DAN_CAI_DAT.md](file:///run/media/thuatdv/16AAC624AAC5FFEB/SGU/Nam4/Ki_1/T2-Chieu-KTPM/ride-lite/docs/HUONG_DAN_CAI_DAT.md)
 - **Nội dung chính**:

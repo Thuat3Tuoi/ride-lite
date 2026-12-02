@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="../../../BuildingBlocks/RideLite.Messaging/RideLite.Messaging.csproj" />
     <ProjectReference Include="..\Trip.Application\Trip.Application.csproj" />
     <ProjectReference Include="..\Trip.Domain\Trip.Domain.csproj" />
   </ItemGroup>

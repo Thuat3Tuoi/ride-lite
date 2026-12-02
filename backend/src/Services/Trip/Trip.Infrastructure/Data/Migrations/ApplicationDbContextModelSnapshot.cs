@@ -22,6 +22,62 @@ namespace Trip.Infrastructure.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("RideLite.Messaging.InboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("TripId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("event_inbox", (string)null);
+                });
+
+            modelBuilder.Entity("RideLite.Messaging.OutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TraceParent")
+                        .HasColumnType("text");
+
+                    b.Property<string>("TraceState")
+                        .HasColumnType("text");
+
+                    b.Property<long>("TripId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasFilter("\"PublishedAt\" IS NULL");
+
+                    b.ToTable("event_outbox", (string)null);
+                });
+
             modelBuilder.Entity("Trip.Domain.Entities.Rider", b =>
                 {
                     b.Property<long>("Id")
@@ -217,6 +273,35 @@ namespace Trip.Infrastructure.Data.Migrations
                     b.ToTable("trip_checkout_retries", (string)null);
                 });
 
+            modelBuilder.Entity("Trip.Domain.Entities.TripCompensation", b =>
+                {
+                    b.Property<long>("TripId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14)
+                        .HasColumnType("numeric(14,0)");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("PaymentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("RefundId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("TripId");
+
+                    b.ToTable("trip_compensations", (string)null);
+                });
+
             modelBuilder.Entity("Trip.Domain.Entities.TripDriverRelease", b =>
                 {
                     b.Property<long>("TripId")
@@ -267,6 +352,15 @@ namespace Trip.Infrastructure.Data.Migrations
                     b.HasOne("Trip.Domain.Entities.Trip", null)
                         .WithOne("CheckoutRetry")
                         .HasForeignKey("Trip.Domain.Entities.TripCheckoutRetry", "TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Trip.Domain.Entities.TripCompensation", b =>
+                {
+                    b.HasOne("Trip.Domain.Entities.Trip", null)
+                        .WithOne()
+                        .HasForeignKey("Trip.Domain.Entities.TripCompensation", "TripId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

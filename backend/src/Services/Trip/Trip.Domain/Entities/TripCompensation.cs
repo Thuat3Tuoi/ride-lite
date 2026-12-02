@@ -1,0 +1,38 @@
+namespace Trip.Domain.Entities;
+
+public sealed class TripCompensation
+{
+    public long TripId { get; private set; }
+    public Guid Id { get; private set; }
+    public long PaymentId { get; private set; }
+    public decimal Amount { get; private set; }
+    public long? RefundId { get; private set; }
+    public DateTimeOffset RequestedAt { get; private set; }
+    public DateTimeOffset? CompletedAt { get; private set; }
+
+    private TripCompensation() { }
+
+    public TripCompensation(long tripId, long paymentId, decimal amount)
+    {
+        TripId = tripId;
+        Id = Guid.NewGuid();
+        PaymentId = paymentId;
+        Amount = amount;
+        var now = DateTimeOffset.UtcNow;
+        RequestedAt = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
+    }
+
+    public void RecordRefund(long refundId, bool settled)
+    {
+        if (refundId <= 0 || RefundId is long existing && existing != refundId)
+        {
+            throw new InvalidOperationException("Conflicting compensation refund.");
+        }
+
+        RefundId = refundId;
+        if (settled)
+        {
+            CompletedAt ??= DateTimeOffset.UtcNow;
+        }
+    }
+}

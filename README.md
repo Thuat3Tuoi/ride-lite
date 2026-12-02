@@ -13,7 +13,7 @@ Hệ thống bao gồm 3 dịch vụ nghiệp vụ độc lập, 1 cổng API Ga
 
 Thành viên mới vui lòng xem các tài liệu hướng dẫn và báo cáo trong thư mục `docs/`:
 - [Hướng dẫn cài đặt và cấu hình chi tiết](docs/HUONG_DAN_CAI_DAT.md): Chuẩn bị môi trường, cơ sở dữ liệu và chạy toàn bộ dịch vụ.
-- [Báo cáo đối chiếu yêu cầu kiến trúc phần mềm](docs/BAO_CAO_DOI_CHIEU_YEU_CAU.md): Đối chiếu chi tiết đề bài PDF với mã nguồn, phân tích mẫu thiết kế (State, Factory, Strategy) và đề xuất cải tiến.
+- [Báo cáo đối chiếu yêu cầu kiến trúc phần mềm](docs/BAO_CAO_DOI_CHIEU_YEU_CAU.md): Các yêu cầu backend đã đạt và chưa đạt theo đề bài PDF.
 - [Đặc tả yêu cầu môn học (PDF)](docs/RideLite-KienTrucPhanMem.pdf): Tài liệu gốc môn Kiến trúc Phần mềm (SGU).
 
 ---
@@ -65,7 +65,7 @@ Hệ thống đã được đóng gói container hóa toàn bộ bằng Dockerfi
 # 1. Chuẩn bị biến môi trường
 python3 scripts/sync-env.py
 
-# Điền mật khẩu PostgreSQL, mật khẩu riêng của ba service và cấu hình Keycloak trong .env
+# Điền mật khẩu PostgreSQL, RabbitMQ, mật khẩu riêng của ba service và cấu hình Keycloak trong .env
 
 # 2. Khởi chạy toàn bộ hệ thống (PostgreSQL PostGIS, Mailpit, 3 Services, API Gateway)
 docker compose up -d --build
@@ -250,6 +250,25 @@ Tra cứu bằng `GET /api/payment-ledger-entries?paymentId={id}` hoặc `GET /a
 Khi nâng cấp database đã có dữ liệu, dừng các tiến trình ghi vào Payment trước khi áp dụng `ReconcileSettlementLedger`. Migration giữ ID nhỏ nhất của các bút toán trùng khớp, bổ sung bút toán từ các giao dịch thành công có biên nhận và tạo unique index cho `EntryRef`. Nếu gặp số tiền hoặc tài khoản mâu thuẫn, migration trả mã `PAYMENT:<id>` hay `REFUND:<id>` và hoàn tác toàn bộ. Đối chiếu mã đó với biên nhận trước khi chạy lại migration.
 
 Trong **Cổng thanh toán → Cấu hình → IPN** của Sandbox, chọn kiểu xác thực **Secret Key** và đặt IPN URL là `https://<gateway>/api/payment-notifications/sepay`. Khóa tại đây được gửi qua `X-Secret-Key`. Tham khảo [SePay Sandbox](https://developer.sepay.vn/vi/cong-thanh-toan/sandbox) và [IPN Cổng thanh toán](https://developer.sepay.vn/vi/cong-thanh-toan/IPN).
+
+### Sự kiện RabbitMQ, bồi thường và quan sát
+
+Compose chạy RabbitMQ, OpenTelemetry Collector, Jaeger và Prometheus. Với volume PostgreSQL đã có dữ liệu, áp dụng migration `AddRideEventDelivery` trên cả ba database trước khi khởi động service mới. Các service chạy riêng có thể bật worker bằng `RabbitMq__Host`, `RabbitMq__Username`, `RabbitMq__Password` và dùng `OTEL_EXPORTER_OTLP_ENDPOINT` để xuất telemetry.
+
+| Sự kiện | Nơi ghi Outbox | Nơi xử lý |
+| --- | --- | --- |
+| `trip.accepted` | MatchingPricing, cùng cập nhật lời mời | Trip xác nhận tài xế |
+| `trip.ride-completed`, `trip.ride-cancelled` | Trip, cùng cập nhật trạng thái chuyến | MatchingPricing trả tài xế về trạng thái khả dụng nếu vẫn giữ đúng chuyến |
+| `payment.settled` | Payment, cùng trạng thái thu và bút toán | Trip xác nhận thanh toán |
+| `trip.compensation-requested` | Trip, cùng yêu cầu bồi thường | Payment mở hồ sơ hoàn có khóa idempotency theo ID bồi thường |
+| `payment.compensation-refund-opened`, `payment.compensation-refund-settled` | Payment, cùng hồ sơ hoặc bút toán hoàn | Trip lưu ID hồ sơ và tiến độ bồi thường |
+
+Worker chỉ ghi thời điểm phát sau publisher confirm. Consumer ghi ID vào Inbox cùng transaction xử lý rồi ACK. Sau ba lần xử lý thất bại trong một lượt giao, worker xác nhận bản sao trên queue `ridelite.<service>.dead` trước khi ACK message gốc. Sau khi xử lý nguyên nhân lỗi, có thể phát lại payload và Message ID ban đầu qua exchange `ridelite.events` với routing key của sự kiện. [Publisher confirms và ACK](https://www.rabbitmq.com/docs/confirms)
+
+Operator gọi `POST /api/trips/{id}/compensation` cho chuyến đã thu đủ cước và dùng `GET` cùng đường dẫn để theo dõi. Gửi lại POST trả cùng hồ sơ. Sau khi Payment mở khoản hoàn, Trip hiển thị `AwaitingRefundEvidence` và ID hoàn. Operator xử lý hồ sơ theo phương thức ở phần xác nhận hoàn tiền phía trên. Trip chuyển `Completed` khi nhận sự kiện xác nhận hoàn, còn hồ sơ thiếu xác nhận giữ trạng thái chờ.
+
+- [Jaeger](http://localhost:16686/search) hiển thị span HTTP và RabbitMQ. Tìm trong service tương ứng theo tag `ridelite.trip.id`, hoặc mở trace theo ID từ client. Bản Jaeger cục bộ dùng bộ nhớ.
+- [Prometheus](http://localhost:9090/query) hiển thị `ridelite:booking_success_ratio` cho POST tạo chuyến và `ridelite:payment_failure_ratio` cho IPN hoặc xác nhận thu tiền mặt. Hai truy vấn `ridelite:matching_duration_p95_seconds` và `ridelite:http_duration_p95_seconds` đo độ trễ theo giây. Dùng `rabbitmq_queue_messages` để xem độ sâu queue theo nhãn `queue`. Các tỷ lệ và p95 dùng cửa sổ 15 phút. [RabbitMQ Prometheus](https://www.rabbitmq.com/docs/prometheus)
 
 ## 8. Chạy bộ kiểm thử (Testing)
 

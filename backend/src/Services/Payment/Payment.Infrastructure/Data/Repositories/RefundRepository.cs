@@ -63,8 +63,9 @@ public sealed class RefundRepository : IRefundRepository
         try
         {
             // Check and reserve the refundable balance in the same transaction.
-            await using var transaction = await _context.Database.BeginTransactionAsync(
-                IsolationLevel.Serializable, cancellationToken);
+            await using var transaction = _context.Database.CurrentTransaction is null
+                ? await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+                : null;
 
             var payment = await _context.Payments.AsNoTracking()
                 .SingleOrDefaultAsync(p => p.Id == refund.PaymentId, cancellationToken)
@@ -86,7 +87,10 @@ public sealed class RefundRepository : IRefundRepository
 
             _context.Refunds.Add(refund);
             await _context.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
             { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_refunds_IdempotencyKey" })

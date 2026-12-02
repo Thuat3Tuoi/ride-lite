@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/" />
   <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/RideLite.Messaging/RideLite.Messaging.csproj" />
     <Project Path="src/BuildingBlocks/SharedKernel/SharedKernel.csproj" />
     <Project Path="src/BuildingBlocks/RideLite.Security/RideLite.Security.csproj" />
   </Folder>

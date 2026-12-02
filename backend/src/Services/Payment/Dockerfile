@@ -11,12 +11,16 @@ COPY src/Services/Payment/Payment.Presentation/Payment.Presentation.csproj src/S
 
 COPY src/BuildingBlocks/RideLite.Security/RideLite.Security.csproj src/BuildingBlocks/RideLite.Security/
 
+COPY src/BuildingBlocks/RideLite.Messaging/RideLite.Messaging.csproj src/BuildingBlocks/RideLite.Messaging/
+
 RUN dotnet restore src/Services/Payment/Payment.Presentation/Payment.Presentation.csproj
 
 # Copy source code and publish
 COPY src/BuildingBlocks/SharedKernel/ src/BuildingBlocks/SharedKernel/
 COPY src/BuildingBlocks/RideLite.Security/ src/BuildingBlocks/RideLite.Security/
 COPY src/Services/Payment/ src/Services/Payment/
+
+COPY src/BuildingBlocks/RideLite.Messaging/ src/BuildingBlocks/RideLite.Messaging/
 
 RUN dotnet publish src/Services/Payment/Payment.Presentation/Payment.Presentation.csproj \
     -c Release \

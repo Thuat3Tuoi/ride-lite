@@ -42,6 +42,7 @@ public static class DependencyInjection
         // Repositories
         services.AddScoped<IRiderRepository, RiderRepository>();
         services.AddScoped<ITripRepository, TripRepository>();
+        services.AddScoped<ITripCompensationRepository, TripCompensationRepository>();
 
         // State Factory
         services.AddSingleton<ITripStateFactory, TripStateFactory>();

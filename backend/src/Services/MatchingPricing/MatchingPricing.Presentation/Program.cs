@@ -1,3 +1,6 @@
+using MatchingPricing.Infrastructure.Data.DataContext;
+using MatchingPricing.Infrastructure.Services.Messaging;
+using RideLite.Messaging;
 using System.Text.Json.Serialization;
 using RideLite.Security.Authentication;
 using RideLite.Security.Authorization;
@@ -24,6 +27,8 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 // Infrastructure
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddRideLiteTelemetry(builder.Configuration, "ridelite-matching");
+builder.Services.AddRideLiteMessaging<ApplicationDbContext, MatchingEventHandler>(builder.Configuration, "ridelite.matching");
 var matchingOptions = builder.Configuration.GetSection("DriverMatching").Get<DriverMatchingOptions>() ?? new();
 if (matchingOptions.MaxRetries < 0)
 {

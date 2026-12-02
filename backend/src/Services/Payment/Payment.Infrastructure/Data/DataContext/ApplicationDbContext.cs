@@ -1,11 +1,13 @@
 using Microsoft.EntityFrameworkCore;
+using RideLite.Messaging;
 using Npgsql;
 using Payment.Domain.Entities;
+using Payment.Domain.Enumerators;
 using PaymentEntity = Payment.Domain.Entities.Payment;
 
 namespace Payment.Infrastructure.Data.DataContext;
 
-public sealed class ApplicationDbContext : DbContext
+public sealed class ApplicationDbContext : EventDbContext
 {
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)
@@ -49,6 +51,31 @@ public sealed class ApplicationDbContext : DbContext
             var trackedSettlement = Entry(settlement);
             await trackedSettlement.ReloadAsync(cancellationToken);
             return trackedSettlement.State != EntityState.Detached && matchesConfirmation(settlement);
+        }
+    }
+
+    protected override IEnumerable<OutboxMessage> GetEvents()
+    {
+        foreach (var entry in ChangeTracker.Entries<PaymentEntity>())
+        {
+            var payment = entry.Entity;
+            if (payment.IsTripCheckout && ChangedTo(entry, entry.Property(row => row.Status), PaymentStatus.Succeeded))
+            {
+                yield return OutboxMessage.Create(RideEventNames.PaymentSettled, payment.TripId,
+                    new PaymentSettled(payment.Id, payment.Amount));
+            }
+        }
+
+        foreach (var entry in ChangeTracker.Entries<Refund>())
+        {
+            var refund = entry.Entity;
+            if (ChangedTo(entry, entry.Property(row => row.Status), RefundStatus.Succeeded)
+                && refund.Payment is { } payment
+                && CompensationRefund.TryGetCompensationId(refund.IdempotencyKey, out var id))
+            {
+                yield return OutboxMessage.Create(RideEventNames.CompensationRefundSettled, payment.TripId,
+                    new CompensationRefund(id, payment.Id, refund.Id, refund.Amount));
+            }
         }
     }
 
