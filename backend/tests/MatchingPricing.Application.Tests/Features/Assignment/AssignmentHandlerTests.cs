@@ -20,6 +20,8 @@ public class AssignmentHandlerTests
     private readonly FakePricingCalculator _pricingCalculator = new();
     private readonly FakeDispatchTripClient _tripClient = new();
 
+    private AssignmentDispatch Dispatch => new(_assignmentRepo, _driverRepo, _tripClient, new DriverMatchingOptions());
+
     private async Task<Domain.Entities.Driver> SeedAvailableDriverAsync()
     {
         var driver = Domain.Entities.Driver.Create("Driver", "0901234567", status: DriverStatus.available);
@@ -63,7 +65,7 @@ public class AssignmentHandlerTests
         var assignment = DriverAssignment.Create(100L, driver.Id, TimeSpan.FromMinutes(2));
         await _assignmentRepo.AddAsync(assignment);
 
-        var handler = new AcceptAssignmentHandler(_assignmentRepo, _driverRepo, _tripClient);
+        var handler = new AcceptAssignmentHandler(_assignmentRepo, _driverRepo, _tripClient, Dispatch);
         var result = await handler.HandleAsync(new AcceptAssignmentCommand(assignment.Id, driver.Id));
 
         Assert.Equal(AssignmentStatus.ACCEPTED.ToString(), result.Status);
@@ -86,7 +88,7 @@ public class AssignmentHandlerTests
         var assignment2 = DriverAssignment.Create(100L, driver2.Id, TimeSpan.FromMinutes(2));
         await _assignmentRepo.AddAsync(assignment2);
 
-        var handler = new AcceptAssignmentHandler(_assignmentRepo, _driverRepo, _tripClient);
+        var handler = new AcceptAssignmentHandler(_assignmentRepo, _driverRepo, _tripClient, Dispatch);
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new AcceptAssignmentCommand(assignment2.Id, driver2.Id)));
 
@@ -100,7 +102,7 @@ public class AssignmentHandlerTests
         var assignment = DriverAssignment.Create(100L, driver.Id, TimeSpan.FromMinutes(2));
         await _assignmentRepo.AddAsync(assignment);
 
-        var handler = new AcceptAssignmentHandler(_assignmentRepo, _driverRepo, _tripClient);
+        var handler = new AcceptAssignmentHandler(_assignmentRepo, _driverRepo, _tripClient, Dispatch);
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new AcceptAssignmentCommand(assignment.Id, 999L)));
 
@@ -114,7 +116,7 @@ public class AssignmentHandlerTests
         var assignment = DriverAssignment.Create(100L, driver.Id, TimeSpan.FromMinutes(2));
         await _assignmentRepo.AddAsync(assignment);
 
-        var handler = new RejectAssignmentHandler(_assignmentRepo, _driverRepo, _tripClient, new DriverMatchingOptions());
+        var handler = new RejectAssignmentHandler(_assignmentRepo, _tripClient, Dispatch);
         var result = await handler.HandleAsync(new RejectAssignmentCommand(assignment.Id, driver.Id));
 
         Assert.Equal(AssignmentStatus.REJECTED.ToString(), result.Status);

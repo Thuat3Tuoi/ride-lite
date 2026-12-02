@@ -14,14 +14,18 @@ namespace MatchingPricing.Integration.Tests.Infrastructure;
 
 public sealed class MatchingPricingApiFactory : WebApplicationFactory<Program>
 {
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly SqliteConnection _connection = new($"Data Source=matching-{Guid.NewGuid():N};Mode=Memory;Cache=Shared");
     private readonly HttpMessageHandler _tripService;
-    private readonly int? _maxRetries;
+    private readonly DriverMatchingOptions _matchingOptions;
 
-    public MatchingPricingApiFactory(HttpMessageHandler? tripService = null, int? maxRetries = null)
+    public MatchingPricingApiFactory(HttpMessageHandler? tripService = null, int maxRetries = 3, int expiryPollSeconds = 3600)
     {
         _tripService = tripService ?? new MissingTripService();
-        _maxRetries = maxRetries;
+        _matchingOptions = new DriverMatchingOptions
+        {
+            MaxRetries = maxRetries,
+            OfferExpiryPollIntervalSeconds = expiryPollSeconds
+        };
         _connection.Open();
     }
 
@@ -37,15 +41,12 @@ public sealed class MatchingPricingApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<ApplicationDbContext>();
 
             services.AddDbContext<ApplicationDbContext>(options =>
-                options.UseSqlite(_connection));
+                options.UseSqlite(_connection.ConnectionString));
 
             services.AddHttpClient(nameof(IDispatchTripClient))
                 .ConfigurePrimaryHttpMessageHandler(() => _tripService);
 
-            if (_maxRetries is int maxRetries)
-            {
-                services.AddSingleton(new DriverMatchingOptions { MaxRetries = maxRetries });
-            }
+            services.AddSingleton(_matchingOptions);
         });
     }
 

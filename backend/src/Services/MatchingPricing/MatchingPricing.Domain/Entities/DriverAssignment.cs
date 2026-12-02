@@ -53,7 +53,7 @@ public sealed class DriverAssignment
             throw new InvalidOperationException($"Cannot accept assignment when status is '{Status}'.");
 
         var now = DateTimeOffset.UtcNow;
-        if (now > ExpiresAt && !alreadyAcceptedByTrip)
+        if (IsDue(now) && !alreadyAcceptedByTrip)
         {
             Status = AssignmentStatus.EXPIRED;
             UpdatedAt = now;
@@ -64,6 +64,8 @@ public sealed class DriverAssignment
         RespondedAt = now;
         UpdatedAt = now;
     }
+
+    public bool IsDue(DateTimeOffset now) => Status == AssignmentStatus.OFFERED && ExpiresAt <= now;
 
     public void Reject()
     {

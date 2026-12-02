@@ -23,6 +23,10 @@ public sealed class FakeDriverAssignmentRepository : IDriverAssignmentRepository
         return action();
     }
 
+    public Task<long[]> GetTripIdsWithDueOffersAsync(DateTimeOffset now, long afterTripId, CancellationToken cancellationToken) =>
+        Task.FromResult(Assignments.Where(offer => offer.TripId > afterTripId && offer.IsDue(now))
+            .Select(offer => offer.TripId).Distinct().Order().Take(32).ToArray());
+
     public Task<DriverAssignment?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
     {
         return Task.FromResult(Assignments.FirstOrDefault(a => a.Id == id));

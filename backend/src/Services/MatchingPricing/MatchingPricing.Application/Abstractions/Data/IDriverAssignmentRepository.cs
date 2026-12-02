@@ -11,6 +11,8 @@ public interface IDriverAssignmentRepository
         Func<Task<TResult>> action,
         CancellationToken cancellationToken);
 
+    Task<long[]> GetTripIdsWithDueOffersAsync(DateTimeOffset now, long afterTripId, CancellationToken cancellationToken);
+
     Task<DriverAssignment?> GetByIdAsync(
         long id,
         CancellationToken cancellationToken = default);

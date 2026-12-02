@@ -1,7 +1,6 @@
 using BuildingBlocks.SharedKernel.Exceptions;
 using MatchingPricing.Application.Abstractions.Data;
 using MatchingPricing.Application.Abstractions.Messaging;
-using MatchingPricing.Domain.Entities;
 using MatchingPricing.Domain.Enumerators;
 using MatchingPricing.Domain.Errors;
 
@@ -10,20 +9,17 @@ namespace MatchingPricing.Application.Features.Assignment.Commands.RejectAssignm
 public sealed class RejectAssignmentHandler : ICommandHandler<RejectAssignmentCommand, RejectAssignmentResult>
 {
     private readonly IDriverAssignmentRepository _assignmentRepository;
-    private readonly IDriverRepository _driverRepository;
     private readonly IDispatchTripClient _tripClient;
-    private readonly DriverMatchingOptions _options;
+    private readonly AssignmentDispatch _dispatch;
 
     public RejectAssignmentHandler(
         IDriverAssignmentRepository assignmentRepository,
-        IDriverRepository driverRepository,
         IDispatchTripClient tripClient,
-        DriverMatchingOptions options)
+        AssignmentDispatch dispatch)
     {
         _assignmentRepository = assignmentRepository;
-        _driverRepository = driverRepository;
         _tripClient = tripClient;
-        _options = options;
+        _dispatch = dispatch;
     }
 
     public async Task<RejectAssignmentResult> HandleAsync(
@@ -33,13 +29,15 @@ public sealed class RejectAssignmentHandler : ICommandHandler<RejectAssignmentCo
         var tripId = await _assignmentRepository.GetTripIdAsync(command.AssignmentId, cancellationToken)
             ?? throw new AppException(MatchingPricingErrors.AssignmentNotFound);
 
-        return await _assignmentRepository.InTripTransactionAsync(
+        var result = await _assignmentRepository.InTripTransactionAsync(
             tripId,
             () => RejectAsync(command, cancellationToken),
             cancellationToken);
+
+        return result ?? throw new AppException(MatchingPricingErrors.AssignmentExpired);
     }
 
-    private async Task<RejectAssignmentResult> RejectAsync(
+    private async Task<RejectAssignmentResult?> RejectAsync(
         RejectAssignmentCommand command,
         CancellationToken cancellationToken)
     {
@@ -54,17 +52,27 @@ public sealed class RejectAssignmentHandler : ICommandHandler<RejectAssignmentCo
             throw new AppException(MatchingPricingErrors.DriverMismatch);
         }
 
+        if (assignment.Status == AssignmentStatus.EXPIRED)
+        {
+            return null;
+        }
+
         if (assignment.Status == AssignmentStatus.OFFERED)
         {
             var trip = await _tripClient.GetTripAsync(assignment.TripId, cancellationToken);
-            if (trip is { Status: "DRIVER_ACCEPTED" } && trip.DriverId == assignment.DriverId)
+            if (trip?.HasAccepted(assignment.DriverId) == true)
             {
                 throw new AppException(MatchingPricingErrors.TripNotSearching);
             }
 
+            if (assignment.IsDue(DateTimeOffset.UtcNow))
+            {
+                await _dispatch.ContinueAsync(assignment.TripId, trip, cancellationToken);
+                return null;
+            }
+
             assignment.Reject();
-            await ContinueMatchingAsync(assignment, trip, cancellationToken);
-            await _assignmentRepository.SaveChangesAsync(cancellationToken);
+            await _dispatch.ContinueAsync(assignment.TripId, trip, cancellationToken);
         }
         else if (assignment.Status != AssignmentStatus.REJECTED)
         {
@@ -79,72 +87,6 @@ public sealed class RejectAssignmentHandler : ICommandHandler<RejectAssignmentCo
             assignment.RespondedAt!.Value,
             assignment.UpdatedAt
         );
-    }
-
-    private async Task ContinueMatchingAsync(
-        DriverAssignment rejected,
-        DispatchTrip? trip,
-        CancellationToken cancellationToken)
-    {
-        if (trip is null)
-        {
-            return;
-        }
-
-        var offers = await _assignmentRepository.GetByTripIdAsync(rejected.TripId, cancellationToken);
-        var pending = offers.Where(offer => offer.Status == AssignmentStatus.OFFERED).ToList();
-        if (!trip.IsSearching)
-        {
-            foreach (var offer in pending)
-            {
-                offer.Cancel();
-            }
-
-            return;
-        }
-
-        if (offers.Any(offer => offer.Status == AssignmentStatus.ACCEPTED))
-        {
-            return;
-        }
-
-        if (offers.Count(offer => offer.Status == AssignmentStatus.REJECTED) <= _options.MaxRetries)
-        {
-            var now = DateTimeOffset.UtcNow;
-            foreach (var offer in pending.Where(offer => offer.ExpiresAt <= now))
-            {
-                offer.Expire();
-            }
-
-            if (pending.Any(offer => offer.Status == AssignmentStatus.OFFERED))
-            {
-                return;
-            }
-
-            var candidates = await _driverRepository.GetAvailableNearbyDriversAsync(
-                trip.PickupLatitude,
-                trip.PickupLongitude,
-                limit: 1,
-                excludedDriverIds: offers.Select(offer => offer.DriverId).Distinct().ToArray(),
-                cancellationToken: cancellationToken);
-            var nextDriver = candidates.FirstOrDefault();
-            if (nextDriver is not null)
-            {
-                var nextOffer = DriverAssignment.Create(
-                    rejected.TripId,
-                    nextDriver.Id,
-                    rejected.ExpiresAt - rejected.OfferedAt);
-                await _assignmentRepository.AddAsync(nextOffer, cancellationToken);
-                return;
-            }
-        }
-
-        foreach (var offer in pending.Where(offer => offer.Status == AssignmentStatus.OFFERED))
-        {
-            offer.Cancel();
-        }
-
-        await _tripClient.MarkNoDriverAsync(rejected.TripId, cancellationToken);
     }
 }
 

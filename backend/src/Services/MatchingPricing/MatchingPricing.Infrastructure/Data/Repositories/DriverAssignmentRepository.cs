@@ -48,6 +48,15 @@ public sealed class DriverAssignmentRepository : IDriverAssignmentRepository
         return result;
     }
 
+    public Task<long[]> GetTripIdsWithDueOffersAsync(DateTimeOffset now, long afterTripId, CancellationToken cancellationToken) =>
+        _context.DriverAssignments
+            .Where(offer => offer.TripId > afterTripId && offer.Status == AssignmentStatus.OFFERED && offer.ExpiresAt <= now)
+            .Select(offer => offer.TripId)
+            .Distinct()
+            .OrderBy(tripId => tripId)
+            .Take(32)
+            .ToArrayAsync(cancellationToken);
+
     public async Task<DriverAssignment?> GetByIdAsync(
         long id,
         CancellationToken cancellationToken = default)

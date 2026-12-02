@@ -10,6 +10,7 @@ using MatchingPricing.Application.Features.Pricing;
 using MatchingPricing.Infrastructure;
 using MatchingPricing.Infrastructure.Services.Assignment;
 using MatchingPricing.Presentation.ExceptionHandlers;
+using MatchingPricing.Presentation.Workers;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddRideLiteAuthentication();
@@ -35,7 +36,14 @@ if (matchingOptions.MaxRetries < 0)
     throw new InvalidOperationException("DriverMatching:MaxRetries must be non-negative.");
 }
 
+if (matchingOptions.OfferExpiryPollIntervalSeconds <= 0)
+{
+    throw new InvalidOperationException("DriverMatching:OfferExpiryPollIntervalSeconds must be positive.");
+}
+
 builder.Services.AddSingleton(matchingOptions);
+builder.Services.AddScoped<AssignmentDispatch>();
+builder.Services.AddHostedService<OfferExpiryWorker>();
 var pricingOptions = builder.Configuration.GetSection("Pricing").Get<PricingOptions>() ?? new();
 if (pricingOptions.SurgeMaxNearbyDrivers < 0 || pricingOptions.DiscountMinNearbyDrivers <= pricingOptions.SurgeMaxNearbyDrivers)
 {

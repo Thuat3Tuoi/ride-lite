@@ -168,7 +168,9 @@ dotnet run --project src/Gateway/ApiGateway/ApiGateway.csproj --launch-profile h
 
 ### Điều phối tài xế và báo giá chuyến
 
-MatchingPricing dùng PostGIS để lấy tài xế `available` có vị trí cập nhật trong 60 phút. PostgreSQL lọc bán kính bằng `ST_DWithin` trên chỉ mục GiST, sắp theo khoảng cách rồi theo ID và áp dụng `LIMIT`. Khi tài xế từ chối, truy vấn loại các tài xế đã được mời cho chuyến trước khi chọn người kế tiếp. [Tài liệu PostGIS](https://postgis.net/docs/ST_DWithin.html)
+MatchingPricing dùng PostGIS để lấy tài xế `available` có vị trí cập nhật trong 60 phút. PostgreSQL lọc bán kính bằng `ST_DWithin` trên chỉ mục GiST, sắp theo khoảng cách rồi theo ID và áp dụng `LIMIT`. Truy vấn loại các tài xế đã được mời cho chuyến trước khi chọn người kế tiếp. [Tài liệu PostGIS](https://postgis.net/docs/ST_DWithin.html)
+
+Lời mời mặc định có hiệu lực 30 giây. MatchingPricing quét lời mời hết hạn mỗi 2 giây (`DriverMatching__OfferExpiryPollIntervalSeconds`). Lời mời hết hạn hoặc bị từ chối đều tính vào cùng giới hạn `DriverMatching__MaxRetries`. Giá trị mặc định `3` cho phép tối đa 4 lời mời trong luồng tự động, gồm lần đầu. Khi hết lượt hoặc hết tài xế phù hợp, chuyến chuyển sang `NO_DRIVER_FOUND`. Tài xế phản hồi muộn nhận `409` mã `3021`. Với chuyến đang tìm tài xế có lời mời đã hết hạn từ trước khi cập nhật, Rider có thể gọi lại `confirm-quote` để tiếp tục điều phối.
 
 `POST /api/trip-quotes` trả `estimatedFare` và `pricingMethod`. MatchingPricing chọn chiến lược theo số tài xế đủ điều kiện trong bán kính 10 km quanh điểm đón.
 

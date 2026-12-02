@@ -45,6 +45,12 @@ public sealed class ApplicationDbContext : EventDbContext
         else
         {
             location.HasColumnType("TEXT");
+
+            // SQLite needs a numeric representation for DateTimeOffset comparisons.
+            modelBuilder.Entity<DriverAssignment>().Property(assignment => assignment.ExpiresAt)
+                .HasConversion(
+                    expiresAt => expiresAt.UtcTicks,
+                    ticks => new DateTimeOffset(ticks, TimeSpan.Zero));
         }
     }
 
