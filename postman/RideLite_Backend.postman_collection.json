@@ -819,6 +819,44 @@
               }
             },
             {
+              "name": "Get My Active Offers (Driver)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/assignments/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "assignments",
+                    "me"
+                  ]
+                },
+                "description": "Dùng access token của tài xế. Lấy lời mời còn hạn theo driver_id trong JWT và lưu lời mời mới nhất cho bước nhận hoặc từ chối."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.collectionVariables.unset('assignmentId');",
+                      "pm.collectionVariables.unset('assignmentDriverId');",
+                      "if (pm.response.code === 200) {",
+                      "    const [offer] = pm.response.json();",
+                      "    if (offer) {",
+                      "        pm.collectionVariables.set('assignmentId', offer.id);",
+                      "        pm.collectionVariables.set('assignmentDriverId', offer.driverId);",
+                      "    }",
+                      "}"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ]
+            },
+            {
               "name": "Get Assignments for Trip",
               "request": {
                 "method": "GET",

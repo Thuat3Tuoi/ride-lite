@@ -38,9 +38,13 @@ public sealed class FakeDriverAssignmentRepository : IDriverAssignmentRepository
         return Task.FromResult(result);
     }
 
-    public Task<IReadOnlyList<DriverAssignment>> GetByDriverIdAsync(long driverId, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<DriverAssignment>> GetActiveOffersByDriverIdAsync(
+        long driverId, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<DriverAssignment> result = Assignments.Where(a => a.DriverId == driverId).ToList();
+        IReadOnlyList<DriverAssignment> result = Assignments
+            .Where(a => a.DriverId == driverId && a.Status == AssignmentStatus.OFFERED && a.ExpiresAt > now)
+            .OrderByDescending(a => a.Id)
+            .ToList();
         return Task.FromResult(result);
     }
 

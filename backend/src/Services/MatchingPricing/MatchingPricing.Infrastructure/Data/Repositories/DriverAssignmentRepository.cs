@@ -76,13 +76,14 @@ public sealed class DriverAssignmentRepository : IDriverAssignmentRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<DriverAssignment>> GetByDriverIdAsync(
+    public async Task<IReadOnlyList<DriverAssignment>> GetActiveOffersByDriverIdAsync(
         long driverId,
+        DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
         return await _context.DriverAssignments
-            .Include(a => a.Driver)
-            .Where(a => a.DriverId == driverId)
+            .AsNoTracking()
+            .Where(a => a.DriverId == driverId && a.Status == AssignmentStatus.OFFERED && a.ExpiresAt > now)
             .OrderByDescending(a => a.Id)
             .ToListAsync(cancellationToken);
     }

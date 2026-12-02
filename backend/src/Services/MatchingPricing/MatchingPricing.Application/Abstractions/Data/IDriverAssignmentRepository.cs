@@ -21,8 +21,9 @@ public interface IDriverAssignmentRepository
         long tripId,
         CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<DriverAssignment>> GetByDriverIdAsync(
+    Task<IReadOnlyList<DriverAssignment>> GetActiveOffersByDriverIdAsync(
         long driverId,
+        DateTimeOffset now,
         CancellationToken cancellationToken = default);
 
     Task<DriverAssignment?> GetAcceptedAssignmentForTripAsync(

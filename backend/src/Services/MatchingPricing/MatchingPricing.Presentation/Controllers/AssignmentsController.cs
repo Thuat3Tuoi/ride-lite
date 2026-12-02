@@ -8,11 +8,14 @@ using MatchingPricing.Application.Features.Assignment.Commands.CreateAssignment;
 using MatchingPricing.Application.Features.Assignment.Commands.RejectAssignment;
 using MatchingPricing.Application.Features.Assignment.Commands.ReleaseDriver;
 using MatchingPricing.Application.Features.Assignment.Commands.StartDispatch;
+using MatchingPricing.Application.Features.Assignment.Queries;
+using MatchingPricing.Application.Features.Assignment.Queries.GetActiveDriverOffers;
 using MatchingPricing.Application.Features.Assignment.Queries.GetAssignmentsByTripId;
 using MatchingPricing.Presentation.Contracts.Requests;
 using MatchingPricing.Presentation.Contracts.Responses;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace MatchingPricing.Presentation.Controllers;
 
@@ -88,16 +91,17 @@ public sealed class AssignmentsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Accept(
         long id,
-        [FromBody] AcceptAssignmentRequest request,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] AcceptAssignmentRequest? request,
         [FromServices] ICommandHandler<AcceptAssignmentCommand, AcceptAssignmentResult> handler,
         CancellationToken cancellationToken)
     {
-        if (!User.IsOperator() && User.DriverId() != request.DriverId)
+        var driverId = User.DriverId();
+        if (!User.IsOperator() && (driverId is null || (request is not null && request.DriverId != driverId)))
         {
             return Forbid();
         }
 
-        var command = new AcceptAssignmentCommand(id, request.DriverId);
+        var command = new AcceptAssignmentCommand(id, (request?.DriverId ?? driverId).GetValueOrDefault());
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
@@ -112,19 +116,40 @@ public sealed class AssignmentsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Reject(
         long id,
-        [FromBody] RejectAssignmentRequest request,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RejectAssignmentRequest? request,
         [FromServices] ICommandHandler<RejectAssignmentCommand, RejectAssignmentResult> handler,
         CancellationToken cancellationToken)
     {
-        if (!User.IsOperator() && User.DriverId() != request.DriverId)
+        var driverId = User.DriverId();
+        if (!User.IsOperator() && (driverId is null || (request is not null && request.DriverId != driverId)))
         {
             return Forbid();
         }
 
-        var command = new RejectAssignmentCommand(id, request.DriverId);
+        var command = new RejectAssignmentCommand(id, (request?.DriverId ?? driverId).GetValueOrDefault());
         var result = await handler.HandleAsync(command, cancellationToken);
 
         return Ok(result);
+    }
+
+    [Authorize(Roles = RideLiteAccess.Driver)]
+    [HttpGet("me")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(typeof(IReadOnlyList<DriverAssignmentResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<DriverAssignmentResponse>>> GetMyActiveOffers(
+        [FromServices] IQueryHandler<GetActiveDriverOffersQuery, IReadOnlyList<AssignmentDto>> handler,
+        CancellationToken cancellationToken)
+    {
+        if (User.DriverId() is not long driverId)
+        {
+            return Forbid();
+        }
+
+        var offers = await handler.HandleAsync(new GetActiveDriverOffersQuery(driverId), cancellationToken);
+
+        return Ok(offers.Select(DriverAssignmentResponse.From).ToList());
     }
 
     [Authorize(Roles = RideLiteAccess.Drivers)]
@@ -145,18 +170,6 @@ public sealed class AssignmentsController : ControllerBase
         var result = await handler.HandleAsync(query, cancellationToken);
 
         var items = User.IsOperator() ? result.Items : result.Items.Where(item => item.DriverId == driverId);
-        var response = items.Select(a => new DriverAssignmentResponse(
-            a.Id,
-            a.TripId,
-            a.DriverId,
-            a.Status,
-            a.OfferedAt,
-            a.ExpiresAt,
-            a.RespondedAt,
-            a.CreatedAt,
-            a.UpdatedAt
-        )).ToList();
-
-        return Ok(response);
+        return Ok(items.Select(DriverAssignmentResponse.From).ToList());
     }
 }

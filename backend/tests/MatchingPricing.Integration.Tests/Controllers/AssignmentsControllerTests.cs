@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using MatchingPricing.Application.Features.Assignment;
+using MatchingPricing.Domain.Entities;
 using MatchingPricing.Domain.Enumerators;
+using MatchingPricing.Infrastructure.Data.DataContext;
 using MatchingPricing.Integration.Tests.Infrastructure;
 using MatchingPricing.Presentation.Contracts.Requests;
 using MatchingPricing.Presentation.Contracts.Responses;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace MatchingPricing.Integration.Tests.Controllers;
@@ -21,6 +24,76 @@ public sealed class AssignmentsControllerTests
             new UpdateDriverStatusRequest(DriverStatus.available));
 
         return driver.Id;
+    }
+
+    [Fact]
+    public async Task MyActiveOffers_UsesDriverIdentityAndLetsDriverRespondWithoutBody()
+    {
+        using var factory = new MatchingPricingApiFactory();
+        using var operatorClient = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
+
+        var driverId = await CreateAvailableDriverAsync(operatorClient, "0908000031");
+        var otherDriverId = await CreateAvailableDriverAsync(operatorClient, "0908000032");
+        using var driverClient = factory.CreateClient();
+        driverClient.DefaultRequestHeaders.Add("X-Integration-Test-Actor", $"driver:{driverId}");
+
+        async Task<DriverAssignmentResponse> CreateOfferAsync(long tripId, long offeredDriverId)
+        {
+            using var response = await operatorClient.PostAsJsonAsync("/assignments",
+                new CreateAssignmentRequest(tripId, offeredDriverId, TimeSpan.FromMinutes(2)));
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<DriverAssignmentResponse>())!;
+        }
+
+        var toAccept = await CreateOfferAsync(4301, driverId);
+        var toReject = await CreateOfferAsync(4302, driverId);
+        var otherOffer = await CreateOfferAsync(4303, otherDriverId);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var expiredOffer = DriverAssignment.Create(4304, driverId);
+            var entry = db.DriverAssignments.Add(expiredOffer);
+            var expiredAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+            entry.Property(offer => offer.OfferedAt).CurrentValue = expiredAt.AddSeconds(-30);
+            entry.Property(offer => offer.ExpiresAt).CurrentValue = expiredAt;
+            await db.SaveChangesAsync();
+        }
+
+        var offers = await driverClient.GetFromJsonAsync<DriverAssignmentResponse[]>(
+            $"/assignments/me?driverId={otherDriverId}");
+        Assert.Equal([toReject.Id, toAccept.Id], offers!.Select(offer => offer.Id));
+
+        foreach (var action in new[] { "accept", "reject" })
+        {
+            using var otherResponse = await driverClient.PostAsync($"/assignments/{otherOffer.Id}/{action}", null);
+            Assert.Equal(HttpStatusCode.Forbidden, otherResponse.StatusCode);
+        }
+
+        using var rejected = await driverClient.PostAsync($"/assignments/{toReject.Id}/reject", null);
+        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+        offers = await driverClient.GetFromJsonAsync<DriverAssignmentResponse[]>("/assignments/me");
+        Assert.Equal(toAccept.Id, Assert.Single(offers!).Id);
+
+        using var accepted = await driverClient.PostAsync($"/assignments/{toAccept.Id}/accept", null);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        Assert.Empty((await driverClient.GetFromJsonAsync<DriverAssignmentResponse[]>("/assignments/me"))!);
+    }
+
+    [Theory]
+    [InlineData("anonymous", HttpStatusCode.Unauthorized)]
+    [InlineData("rider:1", HttpStatusCode.Forbidden)]
+    [InlineData("operator", HttpStatusCode.Forbidden)]
+    [InlineData("driver:0", HttpStatusCode.Forbidden)]
+    public async Task MyActiveOffers_RequiresDriverRoleAndValidDriverClaim(string actor, HttpStatusCode expectedStatus)
+    {
+        using var factory = new MatchingPricingApiFactory();
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Integration-Test-Actor", actor);
+
+        using var response = await client.GetAsync("/assignments/me");
+
+        Assert.Equal(expectedStatus, response.StatusCode);
     }
 
     [Fact]

@@ -98,6 +98,18 @@ curl -i -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:5000/api/trips
 
 Gateway đọc Trip trước để kiểm tra quyền, sau đó gọi MatchingPricing và Payment song song khi chuyến đã có tài xế. Token thiếu hoặc không hợp lệ trả `401`, không có quyền trên chuyến trả `403`, và chuyến không tồn tại trả `404`. Lỗi khi đọc dịch vụ trả `502`. Nếu quá thời hạn tổng cộng 5 giây, Gateway trả `504`.
 
+### Lời mời dành cho tài xế
+
+`GET /api/assignments/me` dùng vai trò `driver` và `driver_id` trong access token. API trả các lời mời `OFFERED` chưa tới `expiresAt`, mới nhất trước, hoặc `[]` nếu chưa có lời mời còn hạn.
+
+```bash
+curl -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:5000/api/assignments/me
+curl -X POST -H "Authorization: Bearer $ACCESS_TOKEN" \
+  "http://localhost:5000/api/assignments/$ASSIGNMENT_ID/accept"
+```
+
+Đặt `ASSIGNMENT_ID` bằng trường `id` của lời mời. Dùng `/reject` để từ chối. Cả hai thao tác dùng cùng access token và cho phép tài xế gửi request với body rỗng. Operator tiếp tục gửi `driverId` trong JSON khi thao tác thay tài xế.
+
 ## 4. Giới hạn tần suất
 
 | Chính sách YARP | Phạm vi | Mặc định |
