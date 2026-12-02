@@ -29,7 +29,24 @@ public sealed class TripCompensationRepository(ApplicationDbContext db) : ITripC
             throw new AppException(TripErrors.CompensationRequiresPayment);
         }
 
-        var compensation = new TripCompensation(tripId, paymentId, trip.Cost);
+        return await CreateAsync(tripId, paymentId, trip.Cost, cancellationToken);
+    }
+
+    public async Task RequestForRejectedPaymentAsync(
+        long tripId, long paymentId, decimal amount, CancellationToken cancellationToken)
+    {
+        var compensation = await GetAsync(tripId, cancellationToken)
+            ?? await CreateAsync(tripId, paymentId, amount, cancellationToken);
+        if (compensation.PaymentId != paymentId || compensation.Amount != amount)
+        {
+            throw new InvalidOperationException("Trip compensation already references a different payment.");
+        }
+    }
+
+    private async Task<TripCompensation> CreateAsync(
+        long tripId, long paymentId, decimal amount, CancellationToken cancellationToken)
+    {
+        var compensation = new TripCompensation(tripId, paymentId, amount);
         db.Compensations.Add(compensation);
         try
         {
@@ -39,6 +56,12 @@ public sealed class TripCompensationRepository(ApplicationDbContext db) : ITripC
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
             { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "PK_trip_compensations" })
         {
+            if (db.Database.CurrentTransaction is not null)
+            {
+                // A serializable consumer needs a new snapshot to read the winning request.
+                throw new AppException(TripErrors.ConcurrentStatusChange);
+            }
+
             return await GetAsync(tripId, cancellationToken) ?? throw new InvalidOperationException("Compensation record disappeared.");
         }
     }

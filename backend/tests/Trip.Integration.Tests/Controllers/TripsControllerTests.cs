@@ -326,6 +326,8 @@ public sealed class TripsControllerTests
         Assert.Equal("COMPLETED", finalTrip.Status);
         Assert.Equal(888L, finalTrip.PaymentId);
         Assert.NotNull(finalTrip.CompletedAt);
+        using var compensation = await client.GetAsync($"/trips/{trip.Id}/compensation");
+        Assert.Equal(HttpStatusCode.NotFound, compensation.StatusCode);
 
         foreach (var filter in new[] { $"riderId={riderId}", "driverId=123", "status=COMPLETED" })
         {

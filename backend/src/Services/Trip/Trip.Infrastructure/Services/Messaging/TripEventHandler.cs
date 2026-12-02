@@ -1,6 +1,7 @@
 using BuildingBlocks.SharedKernel.Retry;
 using Microsoft.EntityFrameworkCore;
 using RideLite.Messaging;
+using Trip.Application.Abstractions.Data;
 using Trip.Application.Abstractions.Messaging;
 using Trip.Application.Features.Trip.Commands.AcceptTripDriver;
 using Trip.Application.Features.Trip.Commands.MarkTripPaid;
@@ -14,7 +15,8 @@ namespace Trip.Infrastructure.Services.Messaging;
 public sealed class TripEventHandler(
     ApplicationDbContext db,
     ICommandHandler<AcceptTripDriverCommand, AcceptTripDriverResult> accept,
-    ICommandHandler<MarkTripPaidCommand, MarkTripPaidResult> markPaid) : IRideEventHandler
+    ICommandHandler<MarkTripPaidCommand, MarkTripPaidResult> markPaid,
+    ITripCompensationRepository compensations) : IRideEventHandler
 {
     public async Task HandleAsync(OutboxMessage message, CancellationToken cancellationToken)
     {
@@ -36,14 +38,7 @@ public sealed class TripEventHandler(
                 await accept.HandleAsync(new AcceptTripDriverCommand(message.TripId, accepted.DriverId), cancellationToken);
                 break;
             case RideEventNames.PaymentSettled:
-                var payment = message.Read<PaymentSettled>();
-                var fare = await db.Trips.Where(row => row.Id == message.TripId).Select(row => row.Cost).SingleAsync(cancellationToken);
-                if (payment.Amount != fare)
-                {
-                    throw new InvalidOperationException("Payment amount differs from the trip fare.");
-                }
-
-                await markPaid.HandleAsync(new MarkTripPaidCommand(message.TripId, payment.PaymentId), cancellationToken);
+                await HandlePaymentSettledAsync(message, cancellationToken);
                 break;
             case RideEventNames.PaymentCheckoutOpened:
                 var opened = message.Read<PaymentCheckoutOpened>();
@@ -75,6 +70,27 @@ public sealed class TripEventHandler(
             default:
                 throw new InvalidOperationException("Unexpected Trip event.");
         }
+    }
+
+    private async Task HandlePaymentSettledAsync(OutboxMessage message, CancellationToken cancellationToken)
+    {
+        var payment = message.Read<PaymentSettled>();
+        var trip = await db.Trips.Where(row => row.Id == message.TripId)
+            .Select(row => new { row.Cost, row.Status, row.PaymentId })
+            .SingleAsync(cancellationToken);
+        if (payment.PaymentId <= 0 || payment.Amount <= 0 || payment.Amount != trip.Cost)
+        {
+            throw new InvalidOperationException("Confirmed payment does not match the trip fare.");
+        }
+
+        if (trip is { Status: TripStatus.CANCELLED or TripStatus.NO_DRIVER_FOUND, PaymentId: null })
+        {
+            await compensations.RequestForRejectedPaymentAsync(
+                message.TripId, payment.PaymentId, payment.Amount, cancellationToken);
+            return;
+        }
+
+        await markPaid.HandleAsync(new MarkTripPaidCommand(message.TripId, payment.PaymentId), cancellationToken);
     }
 
     private Task<TripEntity?> FindPendingCheckoutAsync(long tripId, Guid attemptId, CancellationToken cancellationToken) =>
