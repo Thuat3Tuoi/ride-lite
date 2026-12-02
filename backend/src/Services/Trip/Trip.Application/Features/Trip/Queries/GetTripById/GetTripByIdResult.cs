@@ -10,7 +10,7 @@ public sealed record GetTripByIdResult(
     string DropoffAddress,
     decimal DropoffLatitude,
     decimal DropoffLongitude,
-    decimal Cost,
+    decimal? Cost,
     string Status,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,

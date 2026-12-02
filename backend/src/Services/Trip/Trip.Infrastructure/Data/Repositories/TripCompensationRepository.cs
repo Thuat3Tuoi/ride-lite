@@ -24,12 +24,13 @@ public sealed class TripCompensationRepository(ApplicationDbContext db) : ITripC
 
         var trip = await db.Trips.AsNoTracking().SingleOrDefaultAsync(row => row.Id == tripId, cancellationToken)
             ?? throw new AppException(TripErrors.NotFound);
-        if (trip.Status is not (TripStatus.PAID or TripStatus.COMPLETED) || trip.PaymentId is not long paymentId || trip.Cost <= 0)
+        if (trip.Status is not (TripStatus.PAID or TripStatus.COMPLETED) || trip.PaymentId is not long paymentId
+            || trip.Cost is not decimal cost || cost <= 0)
         {
             throw new AppException(TripErrors.CompensationRequiresPayment);
         }
 
-        return await CreateAsync(tripId, paymentId, trip.Cost, cancellationToken);
+        return await CreateAsync(tripId, paymentId, cost, cancellationToken);
     }
 
     public async Task RequestForRejectedPaymentAsync(

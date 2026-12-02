@@ -25,7 +25,7 @@ CREATE TABLE trips (
     "DropoffAddress" character varying(500) NOT NULL,
     "DropoffLatitude" numeric(10,7) NOT NULL,
     "DropoffLongitude" numeric(10,7) NOT NULL,
-    "Cost" numeric(14,0) NOT NULL,
+    "Cost" numeric(14,0),
     "CreatedAt" timestamp with time zone NOT NULL,
     "UpdatedAt" timestamp with time zone NOT NULL,
     "QuoteConfirmedAt" timestamp with time zone,
@@ -175,5 +175,8 @@ VALUES ('20261202093000_QueueTripPaymentRequests', '10.0.14');
 
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('20261202094500_ClosePaidTrips', '10.0.14');
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261202132316_AllowPendingTripQuote', '10.0.14');
 
 COMMIT;

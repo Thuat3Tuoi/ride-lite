@@ -10,11 +10,12 @@ public sealed record CreateTripResult(
     string DropoffAddress,
     decimal DropoffLatitude,
     decimal DropoffLongitude,
-    decimal Cost,
+    decimal? Cost,
     string Status,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     bool DispatchPending,
-    string PricingMethod
+    string? PricingMethod,
+    bool QuoteChanged
 );
 

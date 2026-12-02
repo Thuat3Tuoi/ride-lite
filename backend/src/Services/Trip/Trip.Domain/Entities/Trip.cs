@@ -16,7 +16,7 @@ public sealed class Trip
     public string DropoffAddress { get; private set; } = string.Empty;
     public decimal DropoffLatitude { get; private set; }
     public decimal DropoffLongitude { get; private set; }
-    public decimal Cost { get; private set; }
+    public decimal? Cost { get; private set; }
     public string? PricingMethod { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -52,7 +52,7 @@ public sealed class Trip
         string dropoffAddress,
         decimal dropoffLatitude,
         decimal dropoffLongitude,
-        decimal cost,
+        decimal? cost,
         bool autoConfirmQuote = true,
         string? pricingMethod = null)
     {
@@ -98,6 +98,23 @@ public sealed class Trip
     {
         State.ConfirmQuote(this);
         QuoteConfirmedAt = DateTimeOffset.UtcNow;
+    }
+
+    public void RecordQuote(decimal cost, string pricingMethod)
+    {
+        if (Status != TripStatus.REQUESTED || Cost is not null)
+        {
+            throw new InvalidOperationException("Only a requested trip without a quote can receive one.");
+        }
+
+        if (cost < 0)
+        {
+            throw new ArgumentException("Trip cost must be non-negative.", nameof(cost));
+        }
+
+        Cost = cost;
+        PricingMethod = pricingMethod;
+        UpdatedAt = DateTimeOffset.UtcNow;
     }
 
     public void RejectQuote(string? reason = null)

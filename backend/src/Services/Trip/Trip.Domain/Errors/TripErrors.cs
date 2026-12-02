@@ -70,13 +70,16 @@ public static class TripErrors
         1014, "Matching and Pricing Service rejected the driver release.", ErrorType.Conflict);
 
     public static readonly ErrorCode QuoteChanged = new(
-        1015, "The quoted fare or pricing method changed. Request a fresh quote.", ErrorType.Conflict);
+        1015, "The quoted fare or pricing method changed. Review the saved quote before confirming.", ErrorType.Conflict);
 
     public static readonly ErrorCode InvalidQuoteExpectation = new(
         1016, "Provide the expected fare and a valid pricing method together.", ErrorType.Validation);
 
     public static readonly ErrorCode CompensationRequiresPayment = new(
         1017, "Only a trip with a confirmed payment can request compensation.", ErrorType.Conflict);
+
+    public static readonly ErrorCode QuotePending = new(
+        1018, "The trip does not have a fare quote yet.", ErrorType.Conflict);
 
     // Rider (1020 - 1029)
     public static readonly ErrorCode RiderNotFound = new(

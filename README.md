@@ -180,7 +180,9 @@ MatchingPricing dùng PostGIS để lấy tài xế `available` có vị trí c�
 
 Cấu hình ngưỡng bằng `Pricing__SurgeMaxNearbyDrivers` và `Pricing__DiscountMinNearbyDrivers` trên MatchingPricing. Đặt ngưỡng surge bằng 0 để tắt phụ thu theo nguồn cung.
 
-Khi gọi `POST /api/trips` từ màn hình báo giá, gửi cùng tọa độ và cặp `expectedFare`, `expectedPricingMethod` lấy từ kết quả xem trước. Trip đối chiếu với giá máy chủ và trả `409` mã `1015` nếu cước hoặc phương thức đã đổi. `confirm-quote` xác nhận cước và phương thức đã lưu khi tạo chuyến. Sau khi trả khách, Payment thu theo cước đó. Áp dụng migration Trip `RecordTripPricingMethod` theo mục 5 cho database hiện có.
+`POST /api/trips` lưu chuyến ở `REQUESTED` trước khi gọi MatchingPricing. Nếu chưa lấy được cước, API trả `201` cùng mã chuyến, `quotePending: true` và `cost: null`. Gọi `POST /api/trips/{id}/retry-quote` để lấy cước cho chuyến đã lưu. API trả `503` mã `1008` nếu MatchingPricing vẫn gián đoạn và trả `200` cùng cước đã lưu khi thành công. Rider xem cước rồi gọi `POST /api/trips/{id}/confirm-quote`. Nếu chuyến vẫn đang chờ cước, `confirm-quote` trả `409` mã `1018`.
+
+Khi tạo chuyến từ màn hình báo giá, gửi cùng tọa độ và cặp `expectedFare`, `expectedPricingMethod` lấy từ kết quả xem trước. Nếu cước hoặc phương thức đã đổi, Trip trả `409` mã `1015` cùng `tripId` và cước mới đã lưu. Rider dùng mã đó để xem và xác nhận cước mới. `autoConfirmQuote` chỉ áp dụng khi yêu cầu tạo chuyến lấy được cước ngay và cước khớp với kỳ vọng, nếu Rider có gửi kỳ vọng. Sau khi trả khách, Payment thu theo cước đã xác nhận. Áp dụng migration Trip `AllowPendingTripQuote` theo mục 5 cho database hiện có.
 
 ## 7. Thanh toán tiền mặt và SePay Payment Gateway Sandbox
 

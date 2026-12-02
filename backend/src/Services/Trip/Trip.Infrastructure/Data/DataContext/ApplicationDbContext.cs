@@ -26,8 +26,9 @@ public sealed class ApplicationDbContext : EventDbContext
             if (attempt.CurrentValue is Guid attemptId && ChangedTo(entry, attempt, attempt.CurrentValue)
                 && entry.Entity is { Status: TripStatus.PAYMENT_PENDING, PaymentMethod: { } method })
             {
+                var cost = entry.Entity.Cost ?? throw new InvalidOperationException("Payment requires a confirmed trip fare.");
                 yield return OutboxMessage.Create(RideEventNames.TripPaymentRequested, entry.Entity.Id,
-                    new TripPaymentRequested(method, entry.Entity.Cost), attemptId);
+                    new TripPaymentRequested(method, cost), attemptId);
             }
 
             if (entry.Entity.DriverId is not long driverId)

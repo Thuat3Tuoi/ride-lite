@@ -18,6 +18,10 @@ namespace Trip.Integration.Tests.Infrastructure;
 public sealed class TripApiFactory : WebApplicationFactory<Program>
 {
     private readonly SqliteConnection _connection = new($"Data Source=trip-{Guid.NewGuid():N};Mode=Memory;Cache=Shared");
+    private int _dispatchRequests;
+
+    public Func<CancellationToken, Task<HttpResponseMessage>>? OnPricingRequest { get; set; }
+    public int DispatchRequests => Volatile.Read(ref _dispatchRequests);
 
     public TripApiFactory()
     {
@@ -31,9 +35,9 @@ public sealed class TripApiFactory : WebApplicationFactory<Program>
         {
             ServiceIntegrationAuthentication.Register(services);
             services.AddHttpClient(nameof(MatchingPricingClient))
-                .ConfigurePrimaryHttpMessageHandler(() => new ServiceStub());
+                .ConfigurePrimaryHttpMessageHandler(() => new ServiceStub(this));
             services.AddHttpClient(nameof(ITripPaymentClient))
-                .ConfigurePrimaryHttpMessageHandler(() => new ServiceStub());
+                .ConfigurePrimaryHttpMessageHandler(() => new ServiceStub(this));
 
             services.RemoveAll<IDbContextOptionsConfiguration<ApplicationDbContext>>();
             services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
@@ -45,12 +49,23 @@ public sealed class TripApiFactory : WebApplicationFactory<Program>
         });
     }
 
-    private sealed class ServiceStub : HttpMessageHandler
+    private sealed class ServiceStub(TripApiFactory factory) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
+            if (path == "/price-estimates" && factory.OnPricingRequest is { } price)
+            {
+                return price(cancellationToken);
+            }
+
+            if (path.StartsWith("/internal/dispatch/") && request.Method == HttpMethod.Post
+                && !path.EndsWith("/release-driver"))
+            {
+                Interlocked.Increment(ref factory._dispatchRequests);
+            }
+
             var response = path switch
             {
                 "/price-estimates" => new HttpResponseMessage(HttpStatusCode.OK)

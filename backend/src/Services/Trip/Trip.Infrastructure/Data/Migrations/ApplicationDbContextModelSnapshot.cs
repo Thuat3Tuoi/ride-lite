@@ -137,7 +137,8 @@ namespace Trip.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<decimal>("Cost")
+                    b.Property<decimal?>("Cost")
+                        .IsConcurrencyToken()
                         .HasPrecision(14)
                         .HasColumnType("numeric(14,0)");
 

@@ -27,7 +27,7 @@ public sealed class TripCompensationControllerTests
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var trip = await SeedTripAsync(db, status);
         var handler = ActivatorUtilities.CreateInstance<TripEventHandler>(scope.ServiceProvider);
-        var payment = new PaymentSettled(411, trip.Cost);
+        var payment = new PaymentSettled(411, trip.Cost!.Value);
 
         await handler.HandleAsync(OutboxMessage.Create(RideEventNames.PaymentSettled, trip.Id, payment), default);
         await handler.HandleAsync(OutboxMessage.Create(RideEventNames.PaymentSettled, trip.Id, payment), default);
@@ -60,7 +60,7 @@ public sealed class TripCompensationControllerTests
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var trip = await SeedTripAsync(db, TripStatus.CANCELLED);
         var handler = ActivatorUtilities.CreateInstance<TripEventHandler>(scope.ServiceProvider);
-        var invalid = OutboxMessage.Create(RideEventNames.PaymentSettled, trip.Id, new PaymentSettled(411, trip.Cost - 1m));
+        var invalid = OutboxMessage.Create(RideEventNames.PaymentSettled, trip.Id, new PaymentSettled(411, trip.Cost!.Value - 1m));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => handler.HandleAsync(invalid, default));
 

@@ -30,34 +30,12 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
         CreateTripCommand command,
         CancellationToken cancellationToken = default)
     {
-        // 1. Verify rider exists
         var rider = await _riderRepository.GetByIdAsync(command.RiderId, cancellationToken);
         if (rider is null)
         {
             throw new AppException(TripErrors.RiderNotFound);
         }
 
-        // 2. Calculate fare via Pricing Service (Authoritative fare, never trust client)
-        var fare = await _pricingService.CalculateFareAsync(
-            command.PickupLatitude,
-            command.PickupLongitude,
-            command.DropoffLatitude,
-            command.DropoffLongitude,
-            cancellationToken
-        );
-
-        if (fare.Amount < 0)
-        {
-            throw new AppException(TripErrors.InvalidCost);
-        }
-
-        if (command.ExpectedFare is decimal expectedFare
-            && (expectedFare != fare.Amount || command.ExpectedPricingMethod != fare.PricingMethod))
-        {
-            throw new AppException(TripErrors.QuoteChanged);
-        }
-
-        // 3. Create Trip entity using authoritative cost
         var trip = TripEntity.Create(
             command.RiderId,
             command.PickupAddress,
@@ -66,16 +44,42 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
             command.DropoffAddress,
             command.DropoffLatitude,
             command.DropoffLongitude,
-            fare.Amount,
-            command.AutoConfirmQuote,
-            fare.PricingMethod
+            cost: null,
+            autoConfirmQuote: false
         );
 
         await _tripWriter.AddAsync(trip, cancellationToken);
         await _tripWriter.SaveChangesAsync(cancellationToken);
 
-        var dispatchPending = false;
-        if (command.AutoConfirmQuote)
+        TripFare fare;
+        try
+        {
+            fare = await _pricingService.CalculateFareAsync(trip, cancellationToken);
+        }
+        catch (AppException exception) when (exception.Error == TripErrors.MatchingPricingUnavailable)
+        {
+            return ToResult(trip);
+        }
+
+        trip.RecordQuote(fare.Amount, fare.PricingMethod);
+        var quoteChanged = HasQuoteChanged(command, trip);
+        var autoConfirm = command.AutoConfirmQuote && !quoteChanged;
+        if (autoConfirm)
+        {
+            trip.ConfirmQuote();
+        }
+
+        try
+        {
+            await _tripWriter.SaveChangesAsync(cancellationToken);
+        }
+        catch (AppException exception) when (exception.Error == TripErrors.ConcurrentStatusChange)
+        {
+            await _tripWriter.ReloadAsync(trip, cancellationToken);
+            return ToResult(trip, quoteChanged: HasQuoteChanged(command, trip));
+        }
+
+        if (autoConfirm)
         {
             try
             {
@@ -84,12 +88,19 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
             }
             catch (AppException exception) when (exception.Error == TripErrors.MatchingPricingUnavailable)
             {
-                // Keep the saved trip ID available for a retry via confirm-quote.
-                dispatchPending = true;
+                return ToResult(trip, dispatchPending: true);
             }
         }
 
-        return new CreateTripResult(
+        return ToResult(trip, quoteChanged: quoteChanged);
+    }
+
+    private static bool HasQuoteChanged(CreateTripCommand command, TripEntity trip) =>
+        command.ExpectedFare is decimal expectedFare && trip.Cost is decimal actualFare
+        && (expectedFare != actualFare || command.ExpectedPricingMethod != trip.PricingMethod);
+
+    private static CreateTripResult ToResult(TripEntity trip, bool dispatchPending = false, bool quoteChanged = false) =>
+        new(
             trip.Id,
             trip.DriverId,
             trip.RiderId,
@@ -104,7 +115,7 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
             trip.CreatedAt,
             trip.UpdatedAt,
             dispatchPending,
-            fare.PricingMethod
+            trip.PricingMethod,
+            quoteChanged
         );
-    }
 }

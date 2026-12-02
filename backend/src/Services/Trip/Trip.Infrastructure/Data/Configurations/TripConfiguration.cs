@@ -52,7 +52,7 @@ public sealed class TripConfiguration : IEntityTypeConfiguration<TripEntity>
 
         builder.Property(t => t.Cost)
             .HasPrecision(14, 0)
-            .IsRequired();
+            .IsConcurrencyToken();
 
         builder.Property(t => t.PricingMethod).HasMaxLength(32);
 

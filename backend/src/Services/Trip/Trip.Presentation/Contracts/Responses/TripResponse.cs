@@ -1,3 +1,5 @@
+using Trip.Domain.Enumerators;
+
 namespace Trip.Presentation.Contracts.Responses;
 
 public sealed record TripResponse(
@@ -10,7 +12,7 @@ public sealed record TripResponse(
     string DropoffAddress,
     decimal DropoffLatitude,
     decimal DropoffLongitude,
-    decimal Cost,
+    decimal? Cost,
     string Status,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
@@ -25,5 +27,8 @@ public sealed record TripResponse(
     long? PaymentId = null,
     string? PricingMethod = null,
     bool? HasPaymentRequest = null
-);
+)
+{
+    public bool QuotePending => Status == nameof(TripStatus.REQUESTED) && Cost is null;
+}
 

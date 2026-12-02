@@ -10,6 +10,11 @@ public sealed class RequestedTripState : TripState
 
     public override void ConfirmQuote(Entities.Trip trip)
     {
+        if (trip.Cost is null)
+        {
+            throw new InvalidOperationException("The trip does not have a fare quote yet.");
+        }
+
         trip.TransitionTo(TripStateFactory.Instance.SearchingDriver);
     }
 

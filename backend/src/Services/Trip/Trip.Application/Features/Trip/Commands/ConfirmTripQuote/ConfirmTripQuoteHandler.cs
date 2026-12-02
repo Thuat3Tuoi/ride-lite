@@ -30,6 +30,11 @@ public sealed class ConfirmTripQuoteHandler : ICommandHandler<ConfirmTripQuoteCo
             throw new AppException(TripErrors.NotFound);
         }
 
+        if (trip.Status == TripStatus.REQUESTED && trip.Cost is null)
+        {
+            throw new AppException(TripErrors.QuotePending);
+        }
+
         if (trip.Status is not (TripStatus.SEARCHING_DRIVER or TripStatus.NO_DRIVER_FOUND))
         {
             try
@@ -55,7 +60,7 @@ public sealed class ConfirmTripQuoteHandler : ICommandHandler<ConfirmTripQuoteCo
             trip.Status.ToString(),
             trip.QuoteConfirmedAt!.Value,
             trip.UpdatedAt,
-            trip.Cost,
+            trip.Cost!.Value,
             trip.PricingMethod
         );
     }

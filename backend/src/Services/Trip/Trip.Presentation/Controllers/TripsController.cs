@@ -18,6 +18,7 @@ using Trip.Application.Features.Trip.Commands.MarkTripPaid;
 using Trip.Application.Features.Trip.Commands.MarkTripPaymentFailed;
 using Trip.Application.Features.Trip.Commands.RejectTripQuote;
 using Trip.Application.Features.Trip.Commands.RetryTripPayment;
+using Trip.Application.Features.Trip.Commands.RetryTripQuote;
 using Trip.Application.Features.Trip.Commands.StartTrip;
 using Trip.Application.Features.Trip.Queries.GetTripById;
 using Trip.Application.Features.Trip.Queries.GetTripQuote;
@@ -25,6 +26,7 @@ using Trip.Application.Features.Trip.Queries.GetTripsByDriverId;
 using Trip.Application.Features.Trip.Queries.GetTripsByRiderId;
 using Trip.Application.Features.Trip.Queries.GetTripsByStatus;
 using Trip.Domain.Enumerators;
+using Trip.Domain.Errors;
 using Trip.Presentation.Contracts.Requests;
 using Trip.Presentation.Contracts.Responses;
 
@@ -40,7 +42,6 @@ public sealed class TripsController(ITripReader tripReader) : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<TripResponse>> Create(
         [FromBody] CreateTripRequest request,
         [FromServices] ICommandHandler<CreateTripCommand, CreateTripResult> handler,
@@ -66,6 +67,20 @@ public sealed class TripsController(ITripReader tripReader) : ControllerBase
         );
 
         var result = await handler.HandleAsync(command, cancellationToken);
+        var location = Url.Action(nameof(GetById), new { id = result.Id });
+
+        if (result.QuoteChanged)
+        {
+            Response.Headers.Location = location;
+            return Conflict(new
+            {
+                code = TripErrors.QuoteChanged.Code,
+                message = TripErrors.QuoteChanged.Message,
+                tripId = result.Id,
+                result.Cost,
+                result.PricingMethod
+            });
+        }
 
         var response = new TripResponse(
             result.Id,
@@ -85,7 +100,7 @@ public sealed class TripsController(ITripReader tripReader) : ControllerBase
             PricingMethod: result.PricingMethod
         );
 
-        return Created(Url.Action(nameof(GetById), new { id = result.Id }), response);
+        return Created(location, response);
     }
 
     [Authorize(Roles = RideLiteAccess.Riders)]
@@ -106,6 +121,27 @@ public sealed class TripsController(ITripReader tripReader) : ControllerBase
         );
 
         var result = await handler.HandleAsync(query, cancellationToken);
+        return Ok(result);
+    }
+
+    [Authorize(Roles = RideLiteAccess.Riders)]
+    [HttpPost("{id:long}/retry-quote")]
+    [ProducesResponseType(typeof(RetryTripQuoteResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> RetryQuote(
+        long id,
+        [FromServices] ICommandHandler<RetryTripQuoteCommand, RetryTripQuoteResult> handler,
+        CancellationToken cancellationToken)
+    {
+        if (await CheckTripAccessAsync(id, CancelledBy.RIDER, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
+        var result = await handler.HandleAsync(new RetryTripQuoteCommand(id), cancellationToken);
         return Ok(result);
     }
 

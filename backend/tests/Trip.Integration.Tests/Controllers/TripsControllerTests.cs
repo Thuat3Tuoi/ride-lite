@@ -3,6 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 using RideLite.Messaging;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using Trip.Application.Features.Trip.Commands.RetryTripQuote;
 using Trip.Domain.Enumerators;
 using Trip.Integration.Tests.Infrastructure;
 using Trip.Infrastructure.Data.DataContext;
@@ -66,21 +68,98 @@ public sealed class TripsControllerTests
         await factory.InitializeDatabaseAsync();
         var riderId = await CreateRiderAsync(client, "0922000099");
         var request = new CreateTripRequest(riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m,
-            ExpectedFare: 42001m, ExpectedPricingMethod: "Surge");
+            AutoConfirmQuote: true, ExpectedFare: 42001m, ExpectedPricingMethod: "Surge");
 
         using var stale = await client.PostAsJsonAsync("/trips", request);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        var conflict = await stale.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1015, conflict.GetProperty("code").GetInt32());
+        var tripId = conflict.GetProperty("tripId").GetInt64();
+        var revised = await client.GetFromJsonAsync<TripResponse>(stale.Headers.Location);
+        Assert.Equal(tripId, revised!.Id);
+        Assert.Equal("REQUESTED", revised.Status);
+        Assert.Equal("Regular", revised.PricingMethod);
+        Assert.False(revised.QuotePending);
+        Assert.Equal(0, factory.DispatchRequests);
+
         using var incomplete = await client.PostAsJsonAsync("/trips", request with { ExpectedPricingMethod = null });
         Assert.Equal(HttpStatusCode.BadRequest, incomplete.StatusCode);
 
-        using var created = await client.PostAsJsonAsync("/trips", request with { ExpectedPricingMethod = "Regular" });
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var trip = (await created.Content.ReadFromJsonAsync<TripResponse>())!;
-        using var confirmed = await client.PostAsync($"/trips/{trip.Id}/confirm-quote", null);
+        using var confirmed = await client.PostAsync($"/trips/{tripId}/confirm-quote", null);
         Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
-        var saved = await client.GetFromJsonAsync<TripResponse>($"/trips/{trip.Id}");
+        var saved = await client.GetFromJsonAsync<TripResponse>($"/trips/{tripId}");
         Assert.Equal(42001m, saved!.Cost);
         Assert.Equal("Regular", saved.PricingMethod);
+    }
+
+    [Fact]
+    public async Task CreateTrip_WhenPricingIsUnavailable_SavesRequestBeforePricingAndAllowsRetryOnSameTrip()
+    {
+        using var factory = new TripApiFactory();
+        using var client = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
+        var riderId = await CreateRiderAsync(client, "0922000098");
+        long savedTripId = 0;
+        factory.OnPricingRequest = async cancellationToken =>
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var row = await db.Trips.SingleAsync(trip => trip.RiderId == riderId, cancellationToken);
+            Assert.Equal(TripStatus.REQUESTED, row.Status);
+            Assert.Null(row.Cost);
+            savedTripId = row.Id;
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        };
+
+        client.DefaultRequestHeaders.Add("X-Integration-Test-Actor", $"rider:{riderId}");
+        var request = new CreateTripRequest(riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m,
+            ClientFare: 1m, AutoConfirmQuote: true, ExpectedFare: 42001m, ExpectedPricingMethod: "Regular");
+        using var created = await client.PostAsJsonAsync("/trips", request);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var trip = await created.Content.ReadFromJsonAsync<TripResponse>();
+        Assert.Equal(savedTripId, trip!.Id);
+        Assert.True(trip.QuotePending);
+        Assert.Null(trip.Cost);
+        Assert.Null(trip.PricingMethod);
+        var location = created.Headers.Location!;
+        Assert.True((await client.GetFromJsonAsync<TripResponse>(location))!.QuotePending);
+
+        using var tooSoon = await client.PostAsync($"{location}/confirm-quote", null);
+        Assert.Equal(HttpStatusCode.Conflict, tooSoon.StatusCode);
+        Assert.Equal(1018, (await tooSoon.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetInt32());
+
+        var retryPath = $"{location}/retry-quote";
+        using var otherRider = factory.CreateClient();
+        otherRider.DefaultRequestHeaders.Add("X-Integration-Test-Actor", $"rider:{riderId + 1}");
+        using var forbidden = await otherRider.PostAsync(retryPath, null);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+
+        using var stillUnavailable = await client.PostAsync(retryPath, null);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, stillUnavailable.StatusCode);
+        Assert.Equal(1008, (await stillUnavailable.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetInt32());
+        Assert.Equal(0, factory.DispatchRequests);
+
+        factory.OnPricingRequest = null;
+        using var recovered = await client.PostAsync(retryPath, null);
+        Assert.Equal(HttpStatusCode.OK, recovered.StatusCode);
+        var quote = await recovered.Content.ReadFromJsonAsync<RetryTripQuoteResult>();
+        Assert.Equal(trip.Id, quote!.Id);
+        Assert.Equal(42001m, quote.Cost);
+        Assert.Equal("Regular", quote.PricingMethod);
+        Assert.Equal("REQUESTED", quote.Status);
+        Assert.False((await client.GetFromJsonAsync<TripResponse>(location))!.QuotePending);
+
+        factory.OnPricingRequest = _ => throw new InvalidOperationException("A saved quote must be reused.");
+        using var repeated = await client.PostAsync(retryPath, null);
+        Assert.Equal(quote, await repeated.Content.ReadFromJsonAsync<RetryTripQuoteResult>());
+        Assert.Equal(0, factory.DispatchRequests);
+
+        using var confirmed = await client.PostAsync($"{location}/confirm-quote", null);
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        var saved = await client.GetFromJsonAsync<TripResponse>(location);
+        Assert.Equal("SEARCHING_DRIVER", saved!.Status);
+        Assert.Equal(quote.Cost, saved.Cost);
+        Assert.Equal(1, factory.DispatchRequests);
     }
 
     [Fact]
@@ -277,7 +356,7 @@ public sealed class TripsControllerTests
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             var request = await db.Outbox.SingleAsync(row => row.Name == RideEventNames.TripPaymentRequested);
             Assert.Equal(trip.Id, request.TripId);
-            Assert.Equal(new TripPaymentRequested("BANK_TRANSFER", trip.Cost), request.Read<TripPaymentRequested>());
+            Assert.Equal(new TripPaymentRequested("BANK_TRANSFER", trip.Cost!.Value), request.Read<TripPaymentRequested>());
             firstAttemptId = request.Id;
 
             var handler = ActivatorUtilities.CreateInstance<TripEventHandler>(scope.ServiceProvider);
@@ -297,7 +376,7 @@ public sealed class TripsControllerTests
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             var request = await db.Outbox.SingleAsync(row =>
                 row.Name == RideEventNames.TripPaymentRequested && row.Id != firstAttemptId);
-            Assert.Equal(new TripPaymentRequested("BANK_TRANSFER", trip.Cost), request.Read<TripPaymentRequested>());
+            Assert.Equal(new TripPaymentRequested("BANK_TRANSFER", trip.Cost!.Value), request.Read<TripPaymentRequested>());
 
             var handler = ActivatorUtilities.CreateInstance<TripEventHandler>(scope.ServiceProvider);
             var stale = OutboxMessage.Create(RideEventNames.PaymentCheckoutRejected, trip.Id,
@@ -316,7 +395,7 @@ public sealed class TripsControllerTests
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var handler = ActivatorUtilities.CreateInstance<TripEventHandler>(scope.ServiceProvider);
-            var settled = OutboxMessage.Create(RideEventNames.PaymentSettled, trip.Id, new PaymentSettled(888L, trip.Cost));
+            var settled = OutboxMessage.Create(RideEventNames.PaymentSettled, trip.Id, new PaymentSettled(888L, trip.Cost!.Value));
             await handler.HandleAsync(settled, default);
         }
 
