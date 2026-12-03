@@ -2,7 +2,7 @@ namespace Payment.Application.Features.Checkout;
 
 public interface ISePayOrderReader
 {
-    Task<SePayOrder?> GetOrderAsync(string orderReference, CancellationToken cancellationToken);
+    Task<SePayOrder?> GetOrderAsync(string invoiceNumber, CancellationToken cancellationToken);
 }
 
 public sealed record SePayOrder(

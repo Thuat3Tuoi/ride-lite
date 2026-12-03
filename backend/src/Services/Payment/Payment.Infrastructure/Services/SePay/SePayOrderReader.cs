@@ -16,14 +16,14 @@ public sealed class SePayOrderReader(HttpClient client, CheckoutOptions options)
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
     };
 
-    public async Task<SePayOrder?> GetOrderAsync(string orderReference, CancellationToken cancellationToken)
+    public async Task<SePayOrder?> GetOrderAsync(string invoiceNumber, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(options.MerchantId) || string.IsNullOrWhiteSpace(options.MerchantSecretKey))
         {
             throw new AppException(PaymentErrors.CheckoutUnavailable);
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"v1/order/detail/{Uri.EscapeDataString(orderReference)}");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"v1/order/detail/{Uri.EscapeDataString(invoiceNumber)}");
         var credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{options.MerchantId}:{options.MerchantSecretKey}"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", credentials);
 

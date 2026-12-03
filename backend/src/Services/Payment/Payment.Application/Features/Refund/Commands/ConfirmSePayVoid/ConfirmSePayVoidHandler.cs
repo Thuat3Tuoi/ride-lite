@@ -35,7 +35,7 @@ public sealed class ConfirmSePayVoidHandler(IRefundRepository refunds, ISePayOrd
             throw new AppException(PaymentErrors.RefundVoidNotEligible);
         }
 
-        var order = await orders.GetOrderAsync(payment.ProviderOrderId ?? invoice, cancellationToken);
+        var order = await orders.GetOrderAsync(invoice, cancellationToken);
         var reversal = FindConfirmedReversal(order, payment, invoice)
             ?? throw new AppException(PaymentErrors.RefundProviderEvidenceRequired);
 
