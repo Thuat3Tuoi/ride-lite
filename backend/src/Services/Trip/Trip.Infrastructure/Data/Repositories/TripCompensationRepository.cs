@@ -1,6 +1,7 @@
 using BuildingBlocks.SharedKernel.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using RideLite.Messaging;
 using Trip.Application.Abstractions.Data;
 using Trip.Domain.Entities;
 using Trip.Domain.Enumerators;
@@ -19,6 +20,13 @@ public sealed class TripCompensationRepository(ApplicationDbContext db) : ITripC
         var existing = await GetAsync(tripId, cancellationToken);
         if (existing is not null)
         {
+            if (existing.RefundId is null && existing.CompletedAt is null)
+            {
+                db.Outbox.Add(OutboxMessage.Create(RideEventNames.CompensationRequested, tripId,
+                    new CompensationRequested(existing.Id, existing.PaymentId, existing.Amount)));
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
             return existing;
         }
 

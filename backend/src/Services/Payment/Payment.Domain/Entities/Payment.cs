@@ -15,6 +15,7 @@ public sealed class Payment
     public string? SePayVirtualAccount { get; private set; }
     public string? SePayQrUrl { get; private set; }
     public string? GatewayToken { get; private set; }
+    public Guid? CompensationId { get; private set; }
     public bool IsTripCheckout { get; private set; }
     public string? InvoiceNumber { get; private set; }
     // Retain the original bank-transfer details on historical payments.
@@ -72,6 +73,16 @@ public sealed class Payment
             CreatedAt = now,
             UpdatedAt = now
         };
+    }
+
+    public void LinkCompensation(Guid compensationId)
+    {
+        if (compensationId == Guid.Empty || CompensationId is Guid existing && existing != compensationId)
+        {
+            throw new InvalidOperationException("Conflicting trip compensation.");
+        }
+
+        CompensationId = compensationId;
     }
 
     public void ConfigureTripCheckout(string? invoiceNumber = null)

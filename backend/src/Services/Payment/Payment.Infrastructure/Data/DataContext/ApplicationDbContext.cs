@@ -89,18 +89,6 @@ public sealed class ApplicationDbContext : EventDbContext
                     new PaymentSettled(payment.Id, payment.Amount));
             }
         }
-
-        foreach (var entry in ChangeTracker.Entries<Refund>())
-        {
-            var refund = entry.Entity;
-            if (ChangedTo(entry, entry.Property(row => row.Status), RefundStatus.Succeeded)
-                && refund.Payment is { } payment
-                && CompensationRefund.TryGetCompensationId(refund.IdempotencyKey, out var id))
-            {
-                yield return OutboxMessage.Create(RideEventNames.CompensationRefundSettled, payment.TripId,
-                    new CompensationRefund(id, payment.Id, refund.Id, refund.Amount));
-            }
-        }
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

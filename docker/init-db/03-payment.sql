@@ -570,3 +570,11 @@ INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('20261203110052_AddSePayV2Checkout', '10.0.14');
 
 COMMIT;
+
+START TRANSACTION;
+ALTER TABLE payments ADD "CompensationId" uuid;
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261203122024_LinkTripCompensation', '10.0.14');
+
+COMMIT;

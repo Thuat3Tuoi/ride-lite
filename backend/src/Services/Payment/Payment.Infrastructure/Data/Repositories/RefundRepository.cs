@@ -123,6 +123,10 @@ public sealed class RefundRepository : IRefundRepository
 
     public async Task SaveSettlementAsync(Refund refund, CancellationToken cancellationToken = default)
     {
+        await using var transaction = _context.Database.CurrentTransaction is null
+            ? await _context.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+        var payment = await CompensationRefunds.LockPaymentAsync(_context, refund.PaymentId, cancellationToken);
         var reference = LedgerEntry.PaymentReference(refund.PaymentId);
         var collection = await _context.LedgerEntries.SingleOrDefaultAsync(
             entry => entry.EntryRef == reference, cancellationToken)
@@ -149,6 +153,12 @@ public sealed class RefundRepository : IRefundRepository
         if (!settled)
         {
             throw new AppException(PaymentErrors.InvalidRefundState);
+        }
+
+        await CompensationRefunds.RecordSettlementAsync(_context, payment, refund, cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
         }
     }
 }

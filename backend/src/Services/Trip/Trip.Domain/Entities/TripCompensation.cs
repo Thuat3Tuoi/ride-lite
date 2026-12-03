@@ -24,15 +24,21 @@ public sealed class TripCompensation
 
     public void RecordRefund(long refundId, bool settled)
     {
-        if (refundId <= 0 || RefundId is long existing && existing != refundId)
+        if (refundId <= 0)
         {
             throw new InvalidOperationException("Conflicting compensation refund.");
         }
 
-        RefundId = refundId;
+        if (CompletedAt is not null)
+        {
+            return;
+        }
+
+        RefundId ??= refundId;
         if (settled)
         {
-            CompletedAt ??= DateTimeOffset.UtcNow;
+            RefundId = refundId;
+            CompletedAt = DateTimeOffset.UtcNow;
         }
     }
 }

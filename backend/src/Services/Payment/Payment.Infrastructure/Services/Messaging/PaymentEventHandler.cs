@@ -1,11 +1,11 @@
 using BuildingBlocks.SharedKernel.Exceptions;
-using Microsoft.EntityFrameworkCore;
 using Payment.Application.Abstractions.Data;
 using Payment.Application.Features.Payment.Commands.CreatePayment;
 using Payment.Domain.Entities;
 using Payment.Domain.Enumerators;
 using Payment.Domain.Errors;
 using Payment.Infrastructure.Data.DataContext;
+using Payment.Infrastructure.Data.Repositories;
 using RideLite.Messaging;
 
 namespace Payment.Infrastructure.Services.Messaging;
@@ -44,27 +44,24 @@ public sealed class PaymentEventHandler(
     private async Task OpenCompensationAsync(OutboxMessage message, CancellationToken cancellationToken)
     {
         var request = message.Read<CompensationRequested>();
-        var payment = await db.Payments.AsNoTracking().SingleAsync(row => row.Id == request.PaymentId, cancellationToken);
+        var payment = await CompensationRefunds.LockPaymentAsync(db, request.PaymentId, cancellationToken);
         if (request.CompensationId == Guid.Empty || payment.TripId != message.TripId
             || payment.Status != PaymentStatus.Succeeded || !payment.IsTripCheckout || payment.Amount != request.Amount)
         {
             throw new InvalidOperationException("Compensation does not match the collected payment.");
         }
 
+        var related = await CompensationRefunds.LockRefundsAsync(db, payment.Id, cancellationToken);
+        payment.LinkCompensation(request.CompensationId);
         var key = CompensationRefund.RefundKey(request.CompensationId);
-        var existing = await refunds.GetByIdempotencyKeyAsync(key, cancellationToken);
-        if (existing is not null)
+        var reserved = related.Where(refund => refund.Status != RefundStatus.Failed).Sum(refund => refund.Amount);
+        if (reserved < payment.Amount && related.All(refund => refund.IdempotencyKey != key))
         {
-            if (existing.PaymentId != payment.Id || existing.Amount != request.Amount)
-            {
-                throw new InvalidOperationException("Compensation already references a different refund.");
-            }
-            return;
+            var refund = Refund.Create(payment.Id, payment.Amount - reserved, key, "Trip compensation");
+            await refunds.CreateAsync(refund, cancellationToken);
+            related.Add(refund);
         }
 
-        var refund = Refund.Create(payment.Id, request.Amount, key, "Trip compensation");
-        await refunds.CreateAsync(refund, cancellationToken);
-        db.Outbox.Add(OutboxMessage.Create(RideEventNames.CompensationRefundOpened, message.TripId,
-            new CompensationRefund(request.CompensationId, payment.Id, refund.Id, refund.Amount)));
+        CompensationRefunds.RecordProgress(db, payment, request.CompensationId, related, publishOpened: true);
     }
 }
