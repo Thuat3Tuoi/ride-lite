@@ -17,11 +17,11 @@ public class PricingStrategyTests
         new CalculateDiscountedPriceStrategy()
     ];
 
-    public static TheoryData<PricingMethod, string, decimal, decimal, decimal, decimal, decimal, decimal>
+    public static TheoryData<string, string, decimal, decimal, decimal, decimal, decimal, decimal>
         NonNegativeFareCases()
     {
-        var cases = new TheoryData<PricingMethod, string, decimal, decimal, decimal, decimal, decimal, decimal>();
-        foreach (var method in Enum.GetValues<PricingMethod>())
+        var cases = new TheoryData<string, string, decimal, decimal, decimal, decimal, decimal, decimal>();
+        foreach (var method in Enum.GetNames<PricingMethod>())
         {
             cases.Add(method, "All inputs zero", 0m, 0m, 0m, 0m, 0m, 0m);
             cases.Add(method, "Zero distance and time", 10_000m, 0m, 1_000m, 0m, 0m, 0.1m);
@@ -41,7 +41,7 @@ public class PricingStrategyTests
     [Theory]
     [MemberData(nameof(NonNegativeFareCases))]
     public void Strategy_ReturnsNonNegativeFareForValidBoundaryInputs(
-        PricingMethod method,
+        string method,
         string boundary,
         decimal costPerDistance,
         decimal distance,
@@ -50,7 +50,7 @@ public class PricingStrategyTests
         decimal additionalFee,
         decimal taxRate)
     {
-        var factory = new PricingStrategyFactory(_strategies);
+        var factory = new PricingStrategyFactory(_strategies, new());
         var strategy = factory.GetPricingStrategy(method);
 
         var fare = strategy.CalculateTripFare(costPerDistance, distance, costPerTime, estimatedTime, additionalFee, taxRate);
@@ -61,11 +61,11 @@ public class PricingStrategyTests
     [Fact]
     public void Factory_ShouldResolveAllRegisteredStrategies()
     {
-        var factory = new PricingStrategyFactory(_strategies);
+        var factory = new PricingStrategyFactory(_strategies, new());
 
-        var regularStrategy = factory.GetPricingStrategy(PricingMethod.Regular);
-        var surgeStrategy = factory.GetPricingStrategy(PricingMethod.Surge);
-        var discountedStrategy = factory.GetPricingStrategy(PricingMethod.Discounted);
+        var regularStrategy = factory.GetPricingStrategy("Regular");
+        var surgeStrategy = factory.GetPricingStrategy("Surge");
+        var discountedStrategy = factory.GetPricingStrategy("Discounted");
 
         Assert.IsType<CalculateRegularPriceStrategy>(regularStrategy);
         Assert.IsType<CalculateSurgePriceStrategy>(surgeStrategy);
@@ -75,9 +75,9 @@ public class PricingStrategyTests
     [Fact]
     public void Factory_UnknownPricingMethod_ShouldThrowKeyNotFoundException()
     {
-        var factory = new PricingStrategyFactory(_strategies);
+        var factory = new PricingStrategyFactory(_strategies, new());
 
-        Assert.Throws<KeyNotFoundException>(() => factory.GetPricingStrategy((PricingMethod)999));
+        Assert.Throws<KeyNotFoundException>(() => factory.GetPricingStrategy("Unknown"));
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public class PricingStrategyTests
     [Fact]
     public async Task CalculatePriceHandler_ShouldReturnCorrectCalculatedResult()
     {
-        var factory = new PricingStrategyFactory(_strategies);
+        var factory = new PricingStrategyFactory(_strategies, new());
         var service = new PricingService(factory);
         var handler = new CalculatePriceHandler(service);
 
@@ -148,14 +148,14 @@ public class PricingStrategyTests
             EstimatedTime: 10m,
             AdditionalFee: 5000m,
             TaxRate: 0.10m,
-            PricingMethod: PricingMethod.Regular
+            PricingMethod: "Regular"
         );
 
         var result = await handler.HandleAsync(query);
 
         Assert.NotNull(result);
         Assert.Equal(71500m, result.Price);
-        Assert.Equal(PricingMethod.Regular, result.PricingMethod);
+        Assert.Equal("Regular", result.PricingMethod);
     }
 }
 

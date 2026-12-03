@@ -1,10 +1,11 @@
+using MatchingPricing.Application.Abstractions.Pricing;
 using FluentValidation;
 
 namespace MatchingPricing.Application.Features.Pricing.Queries.CalculatePrice;
 
 public sealed class CalculatePriceQueryValidator : AbstractValidator<CalculatePriceQuery>
 {
-    public CalculatePriceQueryValidator()
+    public CalculatePriceQueryValidator(IPricingStrategyFactory strategies)
     {
         RuleFor(x => x.CostPerDistance)
             .GreaterThanOrEqualTo(0)
@@ -31,7 +32,7 @@ public sealed class CalculatePriceQueryValidator : AbstractValidator<CalculatePr
             .WithMessage("Tax rate must be non-negative.");
 
         RuleFor(x => x.PricingMethod)
-            .IsInEnum()
+            .Must(strategies.Supports)
             .WithMessage("Invalid pricing method.");
     }
 }

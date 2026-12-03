@@ -1,5 +1,4 @@
 using MatchingPricing.Application.Abstractions.Pricing;
-using MatchingPricing.Domain.Enumerators;
 using MatchingPricing.Domain.Geography;
 
 namespace MatchingPricing.Infrastructure.Services.Pricing;
@@ -18,7 +17,7 @@ public sealed class PricingCalculator : IPricingCalculator
         decimal pickupLongitude,
         decimal dropoffLatitude,
         decimal dropoffLongitude,
-        PricingMethod pricingMethod)
+        string pricingMethod)
     {
         var distanceKm = GeoDistance.KilometersBetween(pickupLatitude, pickupLongitude, dropoffLatitude, dropoffLongitude);
         var distance = (decimal)distanceKm;

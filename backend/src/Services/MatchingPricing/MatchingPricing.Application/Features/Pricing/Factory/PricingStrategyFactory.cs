@@ -1,28 +1,31 @@
+using BuildingBlocks.SharedKernel.Pricing;
 using MatchingPricing.Application.Abstractions.Pricing;
-using MatchingPricing.Domain.Enumerators;
 
 namespace MatchingPricing.Application.Features.Pricing.Factory;
 
-/// <summary>
-/// Factory pattern implementation for managing and resolving PricingStrategy instances.
-/// </summary>
 public sealed class PricingStrategyFactory : IPricingStrategyFactory
 {
-    private readonly IReadOnlyDictionary<PricingMethod, IPricingStrategy> _pricingStrategies;
+    private readonly Dictionary<string, IPricingStrategy> _strategies;
+    private readonly (string Method, DriverSupplyRule Rule)[] _rules;
 
-    public PricingStrategyFactory(IEnumerable<IPricingStrategy> pricingStrategies)
+    public PricingStrategyFactory(IEnumerable<IPricingStrategy> strategies, PricingOptions options)
     {
-        _pricingStrategies = pricingStrategies.ToDictionary(s => s.PricingMethod);
-    }
-
-    public IPricingStrategy GetPricingStrategy(PricingMethod pricingMethod)
-    {
-        if (_pricingStrategies.TryGetValue(pricingMethod, out var strategy))
+        _strategies = strategies.ToDictionary(strategy => strategy.PricingMethod, StringComparer.Ordinal);
+        if (_strategies.Keys.Any(code => !PricingMethodCode.IsValid(code)))
         {
-            return strategy;
+            throw new InvalidOperationException("A pricing strategy has an invalid method code.");
         }
 
-        throw new KeyNotFoundException($"Pricing strategy for method '{pricingMethod}' was not found.");
+        _rules = _strategies.Values
+            .Select(strategy => (Method: strategy.PricingMethod, Rule: strategy.GetSupplyRule(options)))
+            .OrderByDescending(entry => entry.Rule.Priority)
+            .ThenBy(entry => entry.Method, StringComparer.Ordinal)
+            .ToArray();
+        NearbyDriverLimit = _rules.Max(entry => entry.Rule.LookupLimit);
     }
-}
 
+    public int NearbyDriverLimit { get; }
+    public string SelectMethod(int nearbyDrivers) => _rules.First(entry => entry.Rule.Matches(nearbyDrivers)).Method;
+    public bool Supports(string? pricingMethod) => pricingMethod is not null && _strategies.ContainsKey(pricingMethod);
+    public IPricingStrategy GetPricingStrategy(string pricingMethod) => _strategies[pricingMethod];
+}

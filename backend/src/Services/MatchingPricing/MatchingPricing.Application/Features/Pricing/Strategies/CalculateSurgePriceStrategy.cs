@@ -1,12 +1,13 @@
 using MatchingPricing.Application.Abstractions.Pricing;
-using MatchingPricing.Domain.Enumerators;
 using MatchingPricing.Domain.Pricing;
 
 namespace MatchingPricing.Application.Features.Pricing.Strategies;
 
 public sealed class CalculateSurgePriceStrategy : IPricingStrategy
 {
-    public PricingMethod PricingMethod => PricingMethod.Surge;
+    public string PricingMethod => "Surge";
+
+    public DriverSupplyRule GetSupplyRule(PricingOptions options) => new(1, options.SurgeMaxNearbyDrivers, Priority: 1);
 
     public decimal CalculateTripFare(
         decimal costPerDistance,

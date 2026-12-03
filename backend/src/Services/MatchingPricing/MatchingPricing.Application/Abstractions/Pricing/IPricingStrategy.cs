@@ -1,4 +1,4 @@
-using MatchingPricing.Domain.Enumerators;
+using MatchingPricing.Application.Features.Pricing;
 
 namespace MatchingPricing.Application.Abstractions.Pricing;
 
@@ -7,7 +7,9 @@ namespace MatchingPricing.Application.Abstractions.Pricing;
 /// </summary>
 public interface IPricingStrategy
 {
-    PricingMethod PricingMethod { get; }
+    string PricingMethod { get; }
+
+    DriverSupplyRule GetSupplyRule(PricingOptions options);
 
     /// <returns>A non-negative fare for non-negative inputs whose calculation fits in a decimal.</returns>
     decimal CalculateTripFare(

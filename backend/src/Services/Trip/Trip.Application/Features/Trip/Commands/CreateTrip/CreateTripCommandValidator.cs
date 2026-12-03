@@ -1,3 +1,4 @@
+using BuildingBlocks.SharedKernel.Pricing;
 using FluentValidation;
 using Trip.Domain.Errors;
 
@@ -21,7 +22,7 @@ public sealed class CreateTripCommandValidator : AbstractValidator<CreateTripCom
 
         RuleFor(x => x.ExpectedPricingMethod)
             .Must((command, method) => command.ExpectedFare.HasValue
-                ? method is "Regular" or "Surge" or "Discounted"
+                ? PricingMethodCode.IsValid(method)
                 : method is null)
             .WithState(_ => TripErrors.InvalidQuoteExpectation);
 

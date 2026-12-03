@@ -1,5 +1,3 @@
-using MatchingPricing.Domain.Enumerators;
-
 namespace MatchingPricing.Application.Abstractions.Pricing;
 
 /// <summary>
@@ -7,6 +5,9 @@ namespace MatchingPricing.Application.Abstractions.Pricing;
 /// </summary>
 public interface IPricingStrategyFactory
 {
-    IPricingStrategy GetPricingStrategy(PricingMethod pricingMethod);
+    int NearbyDriverLimit { get; }
+    string SelectMethod(int nearbyDrivers);
+    bool Supports(string? pricingMethod);
+    IPricingStrategy GetPricingStrategy(string pricingMethod);
 }
 

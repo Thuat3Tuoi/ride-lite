@@ -1,12 +1,13 @@
 using MatchingPricing.Application.Abstractions.Pricing;
-using MatchingPricing.Domain.Enumerators;
 using MatchingPricing.Domain.Pricing;
 
 namespace MatchingPricing.Application.Features.Pricing.Strategies;
 
 public sealed class CalculateRegularPriceStrategy : IPricingStrategy
 {
-    public PricingMethod PricingMethod => PricingMethod.Regular;
+    public string PricingMethod => "Regular";
+
+    public DriverSupplyRule GetSupplyRule(PricingOptions options) => new(0);
 
     public decimal CalculateTripFare(
         decimal costPerDistance,

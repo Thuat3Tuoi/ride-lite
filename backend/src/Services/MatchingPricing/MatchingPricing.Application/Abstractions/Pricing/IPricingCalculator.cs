@@ -1,5 +1,3 @@
-using MatchingPricing.Domain.Enumerators;
-
 namespace MatchingPricing.Application.Abstractions.Pricing;
 
 public interface IPricingCalculator
@@ -9,6 +7,6 @@ public interface IPricingCalculator
         decimal pickupLongitude,
         decimal dropoffLatitude,
         decimal dropoffLongitude,
-        PricingMethod pricingMethod);
+        string pricingMethod);
 }
 

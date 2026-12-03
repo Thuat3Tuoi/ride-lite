@@ -61,6 +61,29 @@ public sealed class TripsControllerTests
     }
 
     [Fact]
+    public async Task CreateTrip_PreservesAndConfirmsANewPricingMethod()
+    {
+        using var factory = new TripApiFactory();
+        factory.OnPricingRequest = _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { fare = 15000m, currency = "VND", pricingMethod = "Pilot" })
+        });
+        using var client = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
+        var riderId = await CreateRiderAsync(client, "0922000001");
+        var request = new CreateTripRequest(riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m,
+            AutoConfirmQuote: true, ExpectedFare: 15000m, ExpectedPricingMethod: "Pilot");
+
+        using var created = await client.PostAsJsonAsync("/trips", request);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var saved = await client.GetFromJsonAsync<TripResponse>(created.Headers.Location);
+        Assert.Equal("Pilot", saved!.PricingMethod);
+        Assert.Equal(15000m, saved.Cost);
+        Assert.Equal("SEARCHING_DRIVER", saved.Status);
+        Assert.Equal(1, factory.DispatchRequests);
+    }
+
+    [Fact]
     public async Task CreateTrip_RejectsChangedQuoteAndKeepsConfirmedFare()
     {
         using var factory = new TripApiFactory();

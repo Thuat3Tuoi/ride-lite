@@ -1,6 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
-using MatchingPricing.Domain.Enumerators;
 
 namespace MatchingPricing.Presentation.Contracts.Requests;
 
@@ -23,7 +22,6 @@ public sealed record CalculatePriceRequest(
     [Range(0, double.MaxValue, ErrorMessage = "Tax rate must be non-negative.")]
     decimal TaxRate,
 
-    [property: JsonConverter(typeof(JsonStringEnumConverter))]
-    [EnumDataType(typeof(PricingMethod), ErrorMessage = "Invalid pricing method.")]
-    PricingMethod PricingMethod
+    [property: JsonConverter(typeof(PricingMethodInputConverter))]
+    string PricingMethod = "Regular"
 );

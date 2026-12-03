@@ -1,5 +1,4 @@
 using MatchingPricing.Application.Abstractions.Pricing;
-using MatchingPricing.Domain.Enumerators;
 
 namespace MatchingPricing.Application.Features.Pricing.Services;
 
@@ -22,7 +21,7 @@ public sealed class PricingService : IPricingService
         decimal estimatedTime,
         decimal additionalFee,
         decimal taxRate,
-        PricingMethod pricingMethod)
+        string pricingMethod)
     {
         var pricingStrategy = _pricingStrategyFactory.GetPricingStrategy(pricingMethod);
 

@@ -1,14 +1,13 @@
 using MatchingPricing.Application.Abstractions.Data;
 using MatchingPricing.Application.Abstractions.Messaging;
 using MatchingPricing.Application.Abstractions.Pricing;
-using MatchingPricing.Domain.Enumerators;
 
 namespace MatchingPricing.Application.Features.Pricing.Queries.EstimatePrice;
 
 public sealed class EstimatePriceHandler(
     IDriverRepository drivers,
     IPricingCalculator calculator,
-    PricingOptions options) : IQueryHandler<EstimatePriceQuery, EstimatePriceResult>
+    IPricingStrategyFactory strategies) : IQueryHandler<EstimatePriceQuery, EstimatePriceResult>
 {
     public async Task<EstimatePriceResult> HandleAsync(
         EstimatePriceQuery query,
@@ -17,14 +16,9 @@ public sealed class EstimatePriceHandler(
         var nearby = await drivers.GetAvailableNearbyDriversAsync(
             query.PickupLatitude,
             query.PickupLongitude,
-            limit: options.DiscountMinNearbyDrivers,
+            limit: strategies.NearbyDriverLimit,
             cancellationToken: cancellationToken);
-        var method = nearby.Count switch
-        {
-            var count when count >= options.DiscountMinNearbyDrivers => PricingMethod.Discounted,
-            var count when count > 0 && count <= options.SurgeMaxNearbyDrivers => PricingMethod.Surge,
-            _ => PricingMethod.Regular
-        };
+        var method = strategies.SelectMethod(nearby.Count);
 
         var (fare, distanceKm) = calculator.CalculateFare(
             query.PickupLatitude,

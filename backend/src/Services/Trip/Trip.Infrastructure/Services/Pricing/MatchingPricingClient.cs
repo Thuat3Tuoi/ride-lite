@@ -1,3 +1,4 @@
+using BuildingBlocks.SharedKernel.Pricing;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BuildingBlocks.SharedKernel.Exceptions;
@@ -31,7 +32,7 @@ public sealed class MatchingPricingClient(HttpClient client) : IPricingService, 
 
             // Older MatchingPricing builds always quoted Regular and omitted the method.
             var pricingMethod = estimate.PricingMethod ?? "Regular";
-            if (pricingMethod is not ("Regular" or "Surge" or "Discounted"))
+            if (!PricingMethodCode.IsValid(pricingMethod))
             {
                 throw new AppException(TripErrors.MatchingPricingUnavailable);
             }

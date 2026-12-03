@@ -1,5 +1,3 @@
-using MatchingPricing.Domain.Enumerators;
-
 namespace MatchingPricing.Application.Features.Pricing.Queries.CalculatePrice;
 
 public sealed record CalculatePriceQuery(
@@ -9,5 +7,5 @@ public sealed record CalculatePriceQuery(
     decimal EstimatedTime,
     decimal AdditionalFee,
     decimal TaxRate,
-    PricingMethod PricingMethod
+    string PricingMethod
 );

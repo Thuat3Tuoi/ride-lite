@@ -1,12 +1,13 @@
 using MatchingPricing.Application.Abstractions.Pricing;
-using MatchingPricing.Domain.Enumerators;
 using MatchingPricing.Domain.Pricing;
 
 namespace MatchingPricing.Application.Features.Pricing.Strategies;
 
 public sealed class CalculateDiscountedPriceStrategy : IPricingStrategy
 {
-    public PricingMethod PricingMethod => PricingMethod.Discounted;
+    public string PricingMethod => "Discounted";
+
+    public DriverSupplyRule GetSupplyRule(PricingOptions options) => new(options.DiscountMinNearbyDrivers, Priority: 1);
 
     public decimal CalculateTripFare(
         decimal costPerDistance,

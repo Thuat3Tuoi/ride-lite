@@ -14,7 +14,6 @@ using MatchingPricing.Application.Features.Pricing.Factory;
 using MatchingPricing.Application.Features.Pricing.Queries.CalculatePrice;
 using MatchingPricing.Application.Features.Pricing.Queries.EstimatePrice;
 using MatchingPricing.Application.Features.Pricing.Services;
-using MatchingPricing.Application.Features.Pricing.Strategies;
 using MatchingPricing.Infrastructure.Data.DataContext;
 using MatchingPricing.Infrastructure.Data.Repositories;
 using MatchingPricing.Infrastructure.Services.Pricing;
@@ -44,9 +43,12 @@ public static class DependencyInjection
         services.AddScoped<IDriverAssignmentRepository, DriverAssignmentRepository>();
 
         // Pricing Strategies & Factory
-        services.AddSingleton<IPricingStrategy, CalculateRegularPriceStrategy>();
-        services.AddSingleton<IPricingStrategy, CalculateSurgePriceStrategy>();
-        services.AddSingleton<IPricingStrategy, CalculateDiscountedPriceStrategy>();
+        var strategyType = typeof(IPricingStrategy);
+        foreach (var type in strategyType.Assembly.GetTypes()
+                     .Where(type => type.IsClass && !type.IsAbstract && strategyType.IsAssignableFrom(type)))
+        {
+            services.AddSingleton(strategyType, type);
+        }
         services.AddSingleton<IPricingStrategyFactory, PricingStrategyFactory>();
 
         // Pricing Service

@@ -1,5 +1,3 @@
-using MatchingPricing.Domain.Enumerators;
-
 namespace MatchingPricing.Application.Abstractions.Pricing;
 
 /// <summary>
@@ -14,6 +12,6 @@ public interface IPricingService
         decimal estimatedTime,
         decimal additionalFee,
         decimal taxRate,
-        PricingMethod pricingMethod);
+        string pricingMethod);
 }
 

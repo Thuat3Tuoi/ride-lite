@@ -1,3 +1,4 @@
+using BuildingBlocks.SharedKernel.Pricing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Trip.Domain.Entities;
@@ -54,7 +55,7 @@ public sealed class TripConfiguration : IEntityTypeConfiguration<TripEntity>
             .HasPrecision(14, 0)
             .IsConcurrencyToken();
 
-        builder.Property(t => t.PricingMethod).HasMaxLength(32);
+        builder.Property(t => t.PricingMethod).HasMaxLength(PricingMethodCode.MaxLength);
 
         builder.Property(t => t.CreatedAt)
             .IsRequired();
