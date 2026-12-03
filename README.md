@@ -39,7 +39,8 @@ ride-lite/
 │   │       └── Payment/                                # Dịch vụ Thanh toán & Hoàn tiền (Port 5003)
 │   └── tests/                                          # Các dự án kiểm thử xUnit
 ├── postman/
-│   └── RideLite_Backend.postman_collection.json        # Collection tổng hợp qua Gateway
+│   ├── RideLite_Backend.postman_collection.json        # Collection tổng hợp qua Gateway
+│   └── SePay_Sandbox_Void.postman_collection.json      # Kiểm tra luồng void thẻ Sandbox
 ├── docs/                                               # Thư mục chứa toàn bộ văn bản và tài liệu dự án
 │   ├── README.md                                       # Danh mục và tóm tắt tài liệu
 │   ├── API-PRESERVE-PATH.md                            # Bảng định tuyến qua Gateway
@@ -256,7 +257,7 @@ Chuyến cũ đã ở `PAYMENT_PENDING` trước migration có thể tiếp tụ
 Operator tạo hồ sơ qua `POST /api/refunds` và chuyển sang `Processing` qua `POST /api/refunds/{id}/process`. Payment kiểm tra giao dịch gốc ở `Succeeded` và trừ các khoản hoàn đang chờ, đang xử lý hoặc đã thành công khỏi số dư có thể hoàn.
 
 - **Tiền mặt**. Sau khi giao lại tiền, operator gọi `POST /api/refunds/{id}/complete` với mã biên nhận trong trường `providerRefundId`. Payment lưu mã, danh tính operator và nguồn `OperatorCashReceipt`.
-- **Thẻ SePay Sandbox**. Operator thực hiện void toàn bộ giao dịch đã thu trước khi quyết toán qua SePay, rồi gọi `POST /api/refunds/{id}/confirm-sepay-void`. Payment tra cứu SePay, đối chiếu đơn, giao dịch gốc, mã giao dịch đảo và số tiền. Khi có giao dịch đảo được duyệt, Payment lưu mã trả về và nguồn `SePayCardVoid`. Nếu SePay chưa xác nhận, API trả `409` và giữ hồ sơ ở `Processing`. [API void thẻ SePay](https://developer.sepay.vn/vi/cong-thanh-toan/API/giao-dich/huy-giao-dich) · [API chi tiết đơn](https://developer.sepay.vn/vi/cong-thanh-toan/API/don-hang/chi-tiet-don-hang)
+- **Thẻ SePay Sandbox**. Operator thực hiện void toàn bộ giao dịch đã thu trước khi quyết toán qua SePay, rồi gọi `POST /api/refunds/{id}/confirm-sepay-void`. Payment tra cứu SePay, đối chiếu đơn, giao dịch gốc, mã giao dịch đảo và số tiền. Khi có giao dịch đảo được duyệt, Payment lưu mã trả về và nguồn `SePayCardVoid`. Nếu SePay chưa xác nhận, API trả `409` và giữ hồ sơ ở `Processing`. [Collection Postman cho luồng void thẻ](postman/SePay_Sandbox_Void.postman_collection.json) · [API void thẻ SePay](https://developer.sepay.vn/vi/cong-thanh-toan/API/giao-dich/huy-giao-dich) · [API chi tiết đơn](https://developer.sepay.vn/vi/cong-thanh-toan/API/don-hang/chi-tiet-don-hang)
 - **Hoàn QR chuyển khoản v2**. Operator gọi `POST /api/refunds/{id}/reconcile-sepay-v2` sau khi hồ sơ vào `Processing`. Lần đầu gửi lệnh hoàn với khóa chống trùng cố định. HTTP `202` nghĩa là chờ kết quả. Gọi lại cùng endpoint để tra cứu lệnh đã lưu. Khi SePay xác nhận `succeeded`, Payment ghi bút toán đảo. Nếu kết quả xác minh là `failed` hoặc `rejected`, hồ sơ chuyển `Failed` và Payment gửi kết quả về Trip. SePay giới hạn hoàn tiền ngoài Sandbox cho tài khoản VietinBank doanh nghiệp đã được cấp quyền. [API hoàn theo đơn hàng](https://developer.sepay.vn/vi/sepay-api/v2/hoan-tien/hoan-tien-don-hang)
 - **Hoàn online theo chứng từ**. Sau khi ngân hàng hoặc đơn vị xử lý đã hoàn tiền và operator đã đối chiếu chứng từ ghi nợ với khoản hoàn, gọi `POST /api/refunds/{id}/confirm-settlement-receipt`. Body gồm số hóa đơn thu gốc, số tiền hoàn, tiền tệ và mã tham chiếu riêng của giao dịch hoàn. Ví dụ dưới đây minh họa hoàn một phần bằng VND.
 
@@ -277,7 +278,7 @@ Tra cứu bằng `GET /api/payment-ledger-entries?paymentId={id}` hoặc `GET /a
 
 Khi nâng cấp database đã có dữ liệu, dừng các tiến trình ghi vào Payment trước khi áp dụng `ReconcileSettlementLedger`. Migration giữ ID nhỏ nhất của các bút toán trùng khớp, bổ sung bút toán từ các giao dịch thành công có biên nhận và tạo unique index cho `EntryRef`. Nếu gặp số tiền hoặc tài khoản mâu thuẫn, migration trả mã `PAYMENT:<id>` hay `REFUND:<id>` và hoàn tác toàn bộ. Đối chiếu mã đó với biên nhận trước khi chạy lại migration.
 
-Trong **Cổng thanh toán → Cấu hình → IPN** của Sandbox, chọn kiểu xác thực **Secret Key** và đặt IPN URL là `https://<gateway>/api/payment-notifications/sepay`. Khóa tại đây được gửi qua `X-Secret-Key`. Tham khảo [SePay Sandbox](https://developer.sepay.vn/vi/cong-thanh-toan/sandbox) và [IPN Cổng thanh toán](https://developer.sepay.vn/vi/cong-thanh-toan/IPN).
+Trong **Cổng thanh toán → Cấu hình → IPN** của Sandbox, chọn kiểu xác thực **Secret Key** và đặt IPN URL là `https://<gateway>/api/payment-notifications/sepay`. Với Compose mặc định, chạy `ngrok http 5000` để đường dẫn `/api/payment-notifications/sepay` đi qua Gateway. Nếu đã đổi `GATEWAY_PORT`, dùng cổng đã cấu hình. Khóa tại đây được gửi qua `X-Secret-Key`. Tham khảo [SePay Sandbox](https://developer.sepay.vn/vi/cong-thanh-toan/sandbox) và [IPN Cổng thanh toán](https://developer.sepay.vn/vi/cong-thanh-toan/IPN).
 
 ### Sự kiện RabbitMQ, bồi thường và quan sát
 

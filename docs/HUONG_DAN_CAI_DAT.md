@@ -27,7 +27,8 @@ ride-lite/
 │   │       └── Payment/                                # Dịch vụ Thanh toán, Hoàn tiền, Sổ cái (Port 5003)
 │   └── tests/                                          # Unit test và integration test
 ├── postman/
-│   └── RideLite_Backend.postman_collection.json        # Collection demo qua Gateway
+│   ├── RideLite_Backend.postman_collection.json        # Collection demo qua Gateway
+│   └── SePay_Sandbox_Void.postman_collection.json      # Kiểm tra luồng void thẻ Sandbox
 ├── docs/                                               # Tài liệu kỹ thuật dự án
 └── README.md                                           # Giới thiệu tổng quan
 ```

@@ -1,0 +1,360 @@
+{
+  "info": {
+    "name": "RideLite | Void thẻ SePay Sandbox",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Dùng một giao dịch thẻ đã thu trên SePay Sandbox và hồ sơ hoàn toàn phần của giao dịch đó trong RideLite. Trong Postman environment, điền invoiceNumber, paymentId, refundId và amount (VND). Bước 1–3 dùng merchantId và merchantSecret của Sandbox. Bước 4–7 dùng accessToken của operator và baseUrl của RideLite Gateway (mặc định http://localhost:5000)."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000",
+      "type": "string"
+    },
+    {
+      "key": "invoiceNumber",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "paymentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "refundId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "amount",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "merchantId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "merchantSecret",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "SePay Sandbox",
+      "auth": {
+        "type": "basic",
+        "basic": [
+          {
+            "key": "username",
+            "value": "{{merchantId}}",
+            "type": "string"
+          },
+          {
+            "key": "password",
+            "value": "{{merchantSecret}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "1. Kiểm tra giao dịch thẻ đã thu",
+          "request": {
+            "method": "GET",
+            "url": "https://pgapi-sandbox.sepay.vn/v1/order/detail/{{invoiceNumber}}",
+            "description": "Chạy trước mỗi lần thử. Chỉ gửi bước 2 khi giao dịch còn trong thời hạn void trước quyết toán.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset('eligibleInvoice');",
+                  "pm.collectionVariables.unset('checkedInvoice');",
+                  "pm.test('Đúng hóa đơn, đã thu đủ qua thẻ và chưa đảo', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const d = pm.response.json().data;",
+                  "    const amount = Number(pm.variables.get('amount'));",
+                  "    pm.expect(d.order_invoice_number).to.equal(pm.variables.get('invoiceNumber'));",
+                  "    pm.expect(d.order_status).to.equal('CAPTURED');",
+                  "    pm.expect(d.order_currency).to.equal('VND');",
+                  "    pm.expect(Number(d.order_amount)).to.equal(amount);",
+                  "    const payments = d.transactions.filter(t => t.transaction_type === 'PAYMENT' && t.transaction_status === 'APPROVED');",
+                  "    pm.expect(payments).to.have.lengthOf(1);",
+                  "    pm.expect(payments[0].payment_method).to.equal('CARD');",
+                  "    pm.expect(payments[0].transaction_currency).to.equal('VND');",
+                  "    pm.expect(Number(payments[0].transaction_amount)).to.equal(amount);",
+                  "    pm.expect(d.transactions.some(t => t.transaction_type === 'VOID')).to.equal(false);",
+                  "    pm.collectionVariables.set('eligibleInvoice', d.order_invoice_number);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Yêu cầu void toàn phần",
+          "request": {
+            "method": "POST",
+            "url": "https://pgapi-sandbox.sepay.vn/v1/order/voidTransaction",
+            "description": "Gửi một lần. Nếu gặp 500 hoặc timeout, tiếp tục bước 3 để đọc trạng thái trước khi cân nhắc gửi lại.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_invoice_number\": \"{{invoiceNumber}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('invoiceNumber') || pm.collectionVariables.get('eligibleInvoice') !== pm.variables.get('invoiceNumber')) {",
+                  "    console.warn('Chạy bước 1 và kiểm tra điều kiện void trước.');",
+                  "    pm.execution.skipRequest();",
+                  "}",
+                  "pm.collectionVariables.unset('eligibleInvoice');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('SePay chấp nhận yêu cầu void', () => {",
+                  "    if (pm.response.code !== 200) {",
+                  "        const trace = pm.response.headers.get('CF-Ray') || pm.response.headers.get('X-Request-Id');",
+                  "        let reason = pm.response.status;",
+                  "        if (pm.response.headers.get('Content-Type')?.includes('json')) {",
+                  "            const body = pm.response.json();",
+                  "            reason = body?.messages?.error || body?.message || reason;",
+                  "        }",
+                  "        throw new Error([pm.variables.get('invoiceNumber'), 'HTTP ' + pm.response.code, reason, trace].filter(Boolean).join(' | '));",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Đọc lại giao dịch sau void",
+          "request": {
+            "method": "GET",
+            "url": "https://pgapi-sandbox.sepay.vn/v1/order/detail/{{invoiceNumber}}",
+            "description": "Có thể chạy lại riêng bước này nếu vừa timeout hoặc giao dịch đang cập nhật.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset('checkedInvoice');",
+                  "pm.collectionVariables.unset('reversalId');",
+                  "pm.test('Đọc đúng hóa đơn và nhận diện giao dịch đảo', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const d = pm.response.json().data;",
+                  "    pm.expect(d.order_invoice_number).to.equal(pm.variables.get('invoiceNumber'));",
+                  "    pm.expect(d.order_currency).to.equal('VND');",
+                  "    const amount = Number(pm.variables.get('amount'));",
+                  "    pm.expect(Number(d.order_amount)).to.equal(amount);",
+                  "    const approved = d.transactions.filter(t => t.transaction_type === 'VOID' && t.transaction_status === 'APPROVED');",
+                  "    pm.expect(approved.length).to.be.at.most(1);",
+                  "    if (approved.length) {",
+                  "        const t = approved[0];",
+                  "        pm.expect(t.payment_method).to.equal('CARD');",
+                  "        pm.expect(t.transaction_currency).to.equal('VND');",
+                  "        pm.expect(Math.abs(Number(t.transaction_amount))).to.equal(amount);",
+                  "        pm.expect(t.id).to.be.a('string').and.not.empty;",
+                  "        pm.collectionVariables.set('reversalId', t.id);",
+                  "    }",
+                  "    pm.collectionVariables.set('checkedInvoice', d.order_invoice_number);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "RideLite Gateway",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{accessToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "4. Đối chiếu paymentId với mã hóa đơn",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/payments/{{paymentId}}",
+            "description": "Trỏ baseUrl tới Gateway có dữ liệu của chính hóa đơn này.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset('matchedPayment');",
+                  "pm.test('Payment đúng hóa đơn, đúng số tiền và đã thành công', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.invoiceNumber).to.equal(pm.variables.get('invoiceNumber'));",
+                  "    pm.expect(p.amount).to.equal(Number(pm.variables.get('amount')));",
+                  "    pm.expect(p.paymentMethod).to.equal('CARD');",
+                  "    pm.expect(p.status).to.equal('Succeeded');",
+                  "    pm.expect(p.id).to.equal(Number(pm.variables.get('paymentId')));",
+                  "    pm.collectionVariables.set('matchedPayment', [pm.variables.get('baseUrl'), p.invoiceNumber, p.id].join('|'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Đối chiếu hồ sơ hoàn",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/refunds/{{refundId}}",
+            "description": "Hồ sơ cần ở Processing để xác nhận lần đầu. Nếu hồ sơ còn Pending, dùng request /process của collection RideLite Backend.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset('matchedRefund');",
+                  "pm.test('Hoàn toàn bộ khoản thanh toán đã đối chiếu', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const r = pm.response.json();",
+                  "    const key = [pm.variables.get('baseUrl'), pm.variables.get('invoiceNumber'), r.paymentId].join('|');",
+                  "    pm.expect(pm.collectionVariables.get('matchedPayment')).to.equal(key);",
+                  "    pm.expect(r.id).to.equal(Number(pm.variables.get('refundId')));",
+                  "    pm.expect(r.paymentId).to.equal(Number(pm.variables.get('paymentId')));",
+                  "    pm.expect(r.amount).to.equal(Number(pm.variables.get('amount')));",
+                  "    pm.expect(r.status).to.be.oneOf(['Processing', 'Succeeded']);",
+                  "    pm.collectionVariables.set('matchedRefund', key + '|' + r.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. RideLite xác nhận với SePay",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/refunds/{{refundId}}/confirm-sepay-void",
+            "description": "Request không có body. Có thể gửi lại sau khi đối chiếu thành công để kiểm tra tính lặp an toàn.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const key = ['baseUrl', 'invoiceNumber', 'paymentId', 'refundId'].map(k => pm.variables.get(k)).join('|');",
+                  "if (pm.collectionVariables.get('matchedRefund') !== key || pm.collectionVariables.get('checkedInvoice') !== pm.variables.get('invoiceNumber')) {",
+                  "    console.warn('Chạy bước 3, 4 và 5 cho cùng giao dịch.');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('RideLite xử lý theo bằng chứng vừa đọc ở bước 3', () => {",
+                  "    const id = pm.collectionVariables.get('reversalId');",
+                  "    const r = pm.response.json();",
+                  "    if (id) {",
+                  "        pm.response.to.have.status(200);",
+                  "        pm.expect(r.status).to.equal('Succeeded');",
+                  "        pm.expect(r.providerRefundId).to.equal(id);",
+                  "        pm.expect(r.confirmationSource).to.equal('SePayCardVoid');",
+                  "    } else {",
+                  "        pm.response.to.have.status(409);",
+                  "        pm.expect(r.code).to.equal(2018);",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7. Kiểm tra sổ cái hoàn",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/refund-ledger-entries?refundId={{refundId}}",
+            "description": "Sau khi thành công, lặp bước 6 và 7. Số bút toán hoàn phải vẫn bằng một.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Số bút toán hoàn khớp với kết quả đối chiếu', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.collectionVariables.get('checkedInvoice')).to.equal(pm.variables.get('invoiceNumber'));",
+                  "    const rows = pm.response.json();",
+                  "    pm.expect(rows).to.be.an('array');",
+                  "    if (pm.collectionVariables.get('reversalId')) {",
+                  "        pm.expect(rows).to.have.lengthOf(1);",
+                  "        pm.expect(rows[0].refundId).to.equal(Number(pm.variables.get('refundId')));",
+                  "        pm.expect(rows[0].amount).to.equal(Number(pm.variables.get('amount')));",
+                  "        pm.expect(rows[0].debitAccount).to.equal('TRIP_REVENUE');",
+                  "        pm.expect(rows[0].creditAccount).to.equal('SEPAY_CLEARING');",
+                  "    } else {",
+                  "        pm.expect(rows).to.be.empty;",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
