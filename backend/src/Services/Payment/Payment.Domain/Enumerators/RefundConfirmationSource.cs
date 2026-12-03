@@ -4,5 +4,6 @@ public enum RefundConfirmationSource
 {
     OperatorCashReceipt,
     SePayCardVoid,
-    OperatorSettlementReceipt
+    OperatorSettlementReceipt,
+    SePayBankRefund
 }

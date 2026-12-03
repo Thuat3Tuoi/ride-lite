@@ -556,3 +556,17 @@ INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('20261203102419_UniqueSettlementReceipt', '10.0.14');
 
 COMMIT;
+
+START TRANSACTION;
+ALTER TABLE payments ADD "SePayBankAccountId" uuid;
+
+ALTER TABLE payments ADD "SePayQrUrl" character varying(1024);
+
+ALTER TABLE payments ADD "SePayVirtualAccount" character varying(64);
+
+CREATE UNIQUE INDEX "IX_payments_SePayBankAccountId_SePayVirtualAccount" ON payments ("SePayBankAccountId", "SePayVirtualAccount");
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261203110052_AddSePayV2Checkout', '10.0.14');
+
+COMMIT;

@@ -235,7 +235,7 @@ Trước mỗi lệnh, dùng `ConnectionStrings__Database` trỏ vào database t
      --startup-project src/Services/Payment/Payment.Presentation/Payment.Presentation.csproj
    ```
 
-Với database đã có dữ liệu, migration `ReleaseDroppedOffDrivers` của Trip xếp lịch trả tài xế cho các chuyến đã trả khách còn chờ thanh toán. Migration `UniqueSettlementReceipt` của Payment ngăn một mã chứng từ hoàn online được ghi cho hai hồ sơ. Volume mới nhận cả hai thay đổi từ script khởi tạo.
+Với database đã có dữ liệu, migration `ReleaseDroppedOffDrivers` của Trip xếp lịch trả tài xế cho các chuyến đã trả khách còn chờ thanh toán. Migration `UniqueSettlementReceipt` của Payment ngăn một mã chứng từ hoàn online được ghi cho hai hồ sơ. Migration `AddSePayV2Checkout` lưu tài khoản và VA cho đơn chuyển khoản mới. Volume mới nhận các thay đổi từ script khởi tạo.
 
 *Kết quả mong đợi:* Dòng thông báo `Applying migration '...'` và `Done.` hiển thị cho từng dịch vụ mà không có lỗi.
 
@@ -310,7 +310,7 @@ Gọi `GET /api/auth/me` qua Gateway để xem `issuer`, `subject`, vai trò và
 | `operator` | Tạo và quản lý hồ sơ Rider hoặc Driver, vận hành chuyến, xác nhận tiền mặt, quản lý hoàn tiền và sổ cái. |
 | Tài khoản service | Dùng OAuth 2.0 Client Credentials. Trip lấy giá, điều phối và tạo giao dịch. MatchingPricing cập nhật gán tài xế. Payment cập nhật kết quả thanh toán. |
 
-Health check, `/api/payments/checkout-return` và IPN SePay nhận request không kèm Bearer. Payment Service xác thực IPN bằng `X-Secret-Key`.
+Health check, `/api/payments/checkout-return` và các callback SePay nhận request không kèm Bearer của RideLite. Payment xác thực IPN Cổng thanh toán bằng `X-Secret-Key` và webhook chuyển khoản v2 bằng HMAC-SHA256. [Cấu hình các biến SePay và chạy thử](../README.md#7-thanh-toán-tiền-mặt-và-sepay-sandbox)
 
 Khi chạy .NET trực tiếp với Keycloak local, đặt `Jwt__Authority=http://localhost:8085/realms/ridelite`, `Jwt__Audience=ridelite-api` và `Jwt__AllowHttpMetadata=true` ở môi trường `Development`. Với mỗi service, đặt `ServiceIdentity__TokenEndpoint` bằng URL access token trong bảng, `ServiceIdentity__ClientId` bằng `trip-service`, `matching-pricing-service` hoặc `payment-service` và `ServiceIdentity__ClientSecret` tương ứng.
 

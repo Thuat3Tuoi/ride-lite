@@ -31,6 +31,10 @@ public sealed class PaymentConfiguration : IEntityTypeConfiguration<PaymentEntit
         builder.Property(p => p.ProviderOrderId).HasMaxLength(128);
         builder.Property(p => p.ProviderTransactionRecordId).HasMaxLength(128);
 
+        builder.Property(p => p.SePayVirtualAccount).HasMaxLength(64);
+        builder.Property(p => p.SePayQrUrl).HasMaxLength(1024);
+        builder.HasIndex(p => new { p.SePayBankAccountId, p.SePayVirtualAccount }).IsUnique();
+
         builder.Property(p => p.GatewayToken)
             .HasMaxLength(255)
             .IsRequired(false);

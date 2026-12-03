@@ -20,12 +20,12 @@ public sealed class PaymentMethodFactory(CheckoutOptions options)
     public static bool IsSupported(string? code) => FindCreator(code) is not null;
 
     public IEnumerable<IPaymentMethod> GetAvailable() =>
-        Methods.Select(method => method.Create()).Where(method => method.IsAvailable(options));
+        Methods.Select(method => Select(method.Code, method.Create)).Where(method => method.IsAvailable(options));
 
     public IPaymentMethod Create(string? code)
     {
         var create = FindCreator(code) ?? throw new AppException(PaymentErrors.PaymentMethodUnsupported);
-        var method = create();
+        var method = Select(code?.Trim().ToUpperInvariant(), create);
         if (!method.IsAvailable(options))
         {
             throw new AppException(PaymentErrors.CheckoutUnavailable);
@@ -33,6 +33,11 @@ public sealed class PaymentMethodFactory(CheckoutOptions options)
 
         return method;
     }
+
+    private IPaymentMethod Select(string? code, Func<IPaymentMethod> create) =>
+        code == PaymentMethodCodes.BankTransfer && options.SePayV2Enabled
+            ? new SePayV2PaymentMethod(options.V2BankAccountId)
+            : create();
 
     private static Func<IPaymentMethod>? FindCreator(string? code)
     {

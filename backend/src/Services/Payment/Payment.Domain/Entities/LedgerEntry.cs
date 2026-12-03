@@ -27,7 +27,7 @@ public sealed class LedgerEntry
     {
         var debitAccount = payment.PaymentMethod is PaymentMethodCodes.Cash or "CASH_INTERNAL"
             ? "CASH_CLEARING"
-            : payment.ProviderCode == PaymentMethodCodes.SePayProvider ? "SEPAY_CLEARING" : "PAYMENT_CLEARING";
+            : payment.ProviderCode is PaymentMethodCodes.SePayProvider or PaymentMethodCodes.SePayV2Provider ? "SEPAY_CLEARING" : "PAYMENT_CLEARING";
 
         return CreatePaymentEntry(payment.Id, payment.Amount, debitAccount, "TRIP_REVENUE");
     }

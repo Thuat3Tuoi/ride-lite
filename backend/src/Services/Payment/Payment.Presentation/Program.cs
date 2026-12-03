@@ -7,6 +7,7 @@ using RideLite.Security.Authentication;
 using RideLite.Security.Authorization;
 using RideLite.Security.ServiceTokens;
 using Payment.Application.Features.Checkout;
+using Payment.Application.Features.Checkout.SePayV2;
 using Payment.Infrastructure;
 using Payment.Infrastructure.Services.Trip;
 using Payment.Infrastructure.Services.SePay;
@@ -49,6 +50,14 @@ builder.Services.AddHttpClient<IPaymentTripClient, PaymentTripClient>("trip", cl
 builder.Services.AddHttpClient<ISePayOrderReader, SePayOrderReader>(client =>
 {
     client.BaseAddress = new Uri("https://pgapi-sandbox.sepay.vn/");
+    client.Timeout = TimeSpan.FromSeconds(8);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+    .RedactLoggedHeaders(["Authorization"]);
+
+builder.Services.AddScoped<SePayV2Checkout>();
+builder.Services.AddHttpClient<ISePayV2Client, SePayV2Client>(client =>
+{
+    client.BaseAddress = new Uri("https://userapi-sandbox.sepay.vn/v2/");
     client.Timeout = TimeSpan.FromSeconds(8);
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
     .RedactLoggedHeaders(["Authorization"]);

@@ -8,7 +8,7 @@ Hệ thống bao gồm 3 dịch vụ nghiệp vụ độc lập, 1 cổng API Ga
 - **ApiGateway** dùng YARP để định tuyến và kiểm tra JWT Bearer do Keycloak phát hành. Mỗi service kiểm tra vai trò và quyền trên tài nguyên nghiệp vụ.
 - **Trip Service**: Quản lý thông tin hành khách (Rider), chu trình tạo và cập nhật trạng thái chuyến đi (Trip lifecycle: Requested, Accepted, DriverArrived, InProgress, Completed, Cancelled).
 - **Matching & Pricing Service**: Quản lý tài xế (Driver), tìm kiếm tài xế lân cận theo vị trí GPS, gán cuốc (Assignment) và tính toán ước tính cước phí (Pricing).
-- **Payment Service** thu cước chuyến bằng tiền mặt hoặc qua SePay Payment Gateway Sandbox. Dịch vụ cũng có API quản lý hồ sơ hoàn tiền và bút toán.
+- **Payment Service** thu cước chuyến bằng tiền mặt, SePay API v2 Sandbox hoặc SePay Payment Gateway Sandbox. Dịch vụ cũng có API quản lý hồ sơ hoàn tiền và bút toán.
 - **SharedKernel**: Thư viện hạt nhân dùng chung định nghĩa lỗi tập trung (`ErrorCode`, `ErrorType`, `AppException`).
 
 Thành viên mới vui lòng xem các tài liệu hướng dẫn và báo cáo trong thư mục `docs/`:
@@ -187,18 +187,18 @@ Cấu hình ngưỡng bằng `Pricing__SurgeMaxNearbyDrivers` và `Pricing__Disc
 
 Khi tạo chuyến từ màn hình báo giá, gửi cùng tọa độ và cặp `expectedFare`, `expectedPricingMethod` lấy từ kết quả xem trước. Nếu cước hoặc phương thức đã đổi, Trip trả `409` mã `1015` cùng `tripId` và cước mới đã lưu. Rider dùng mã đó để xem và xác nhận cước mới. `autoConfirmQuote` chỉ áp dụng khi yêu cầu tạo chuyến lấy được cước ngay và cước khớp với kỳ vọng, nếu Rider có gửi kỳ vọng. Sau khi trả khách, Payment thu theo cước đã xác nhận. Áp dụng migration Trip `AllowPendingTripQuote` theo mục 5 cho database hiện có.
 
-## 7. Thanh toán tiền mặt và SePay Payment Gateway Sandbox
+## 7. Thanh toán tiền mặt và SePay Sandbox
 
-Áp dụng [migration Payment ở mục 5, bước 3](#bước-3-áp-dụng-migration-vào-cơ-sở-dữ-liệu) cho database đã có, đến `ReconcileSettlementLedger`. API `GET /api/payment-methods` trả về danh sách cố định để khách chọn trực tiếp.
+Áp dụng [migration Payment ở mục 5, bước 3](#bước-3-áp-dụng-migration-vào-cơ-sở-dữ-liệu) cho database đã có. API `GET /api/payment-methods` trả về các phương thức khả dụng theo cấu hình.
 
 | Phương thức | Mã gửi trong `paymentMethod` |
 | --- | --- |
 | Tiền mặt | `CASH` |
-| QR chuyển khoản VietQR qua SePay | `BANK_TRANSFER` |
+| QR chuyển khoản VietQR qua SePay API v2 khi đã cấu hình | `BANK_TRANSFER` |
 | Thẻ quốc tế qua SePay, gồm Visa, Mastercard và JCB | `CARD` |
 | QR NAPAS (VietQRPay) qua SePay | `NAPAS_BANK_TRANSFER` |
 
-Tiền mặt có sẵn mặc định. Ba phương thức online xuất hiện sau khi cấu hình SePay Sandbox. Bật các phương thức tương ứng trên merchant Sandbox. API chỉ cho phép tạo thanh toán bằng bốn lựa chọn trong bảng. Những giao dịch đã tạo bằng lựa chọn SePay gộp vẫn dùng mã hóa đơn cũ để tiếp tục hoặc nhận IPN.
+Tiền mặt có sẵn mặc định. Khi đủ cấu hình v2, khoản thu `BANK_TRANSFER` mới dùng tài khoản ảo (VA) theo đơn và lưu `providerCode=SEPAY_V2`. Môi trường chỉ cấu hình merchant v1 tiếp tục mở chuyển khoản theo luồng cũ. `CARD`, `NAPAS_BANK_TRANSFER` và những khoản đã tạo qua Cổng thanh toán giữ `providerCode=SEPAY` cùng hợp đồng checkout và IPN v1. [SePay API v2](https://developer.sepay.vn/vi/sepay-api/v2/gioi-thieu) · [Cổng thanh toán](https://developer.sepay.vn/vi/cong-thanh-toan/API/don-hang/form-thanh-toan)
 
 Trong Postman, mở thư mục **07. SePay Sandbox**, điền `sepayTripId` của chuyến đang ở `IN_PROGRESS`, rồi chọn một request trả khách theo phương thức cần thử. Chạy **Tra cứu checkout SePay** để lưu link checkout và ID giao dịch. [Collection tổng hợp](postman/RideLite_Backend.postman_collection.json)
 
@@ -206,18 +206,25 @@ Migration lưu mã phương thức và mã nhà cung cấp trên từng giao d�
 
 | Biến trong `.env` của Docker Compose | Biến khi chạy Payment trực tiếp | Giá trị |
 | --- | --- | --- |
+| `SEPAY_V2_SANDBOX_API_TOKEN` | `Checkout__V2ApiToken` | Bearer token từ API Access trong SePay Test mode |
+| `SEPAY_V2_SANDBOX_BANK_ACCOUNT_ID` | `Checkout__V2BankAccountId` | UUID tài khoản hỗ trợ VA theo đơn hàng, lấy từ `GET /v2/bank-accounts` |
+| `SEPAY_V2_SANDBOX_WEBHOOK_SECRET` | `Checkout__V2WebhookSecret` | Khóa HMAC-SHA256 của webhook chuyển khoản Test mode |
+| `SEPAY_V2_SANDBOX_TERMINAL_ID` | `Checkout__V2TerminalId` | Terminal ID gốc nếu dùng Vietcombank |
+| `SEPAY_V2_SANDBOX_VA_PREFIX` | `Checkout__V2VaPrefix` | Tiền tố VA nếu dùng Sacombank |
 | `SEPAY_SANDBOX_MERCHANT_ID` | `Checkout__MerchantId` | Merchant ID trong Cổng thanh toán Sandbox |
 | `SEPAY_SANDBOX_SECRET_KEY` | `Checkout__MerchantSecretKey` | Secret Key của đơn vị Sandbox, dùng ký form checkout |
 | `SEPAY_SANDBOX_IPN_SECRET_KEY` | `Checkout__IpnSecretKey` | Secret Key do bạn đặt trong cấu hình IPN của SePay |
 | `SEPAY_SANDBOX_PUBLIC_BASE_URL` | `Checkout__PublicBaseUrl` | Địa chỉ gốc công khai của Gateway, ví dụ `https://ridelite.example.com` |
+
+Cấu hình webhook Test mode nhận tiền vào cho tài khoản đã chọn, gửi JSON qua HMAC-SHA256 vào `https://<gateway>/api/payment-notifications/sepay-v2`. Giữ tài khoản này cho đến khi đối soát xong các khoản thu đang chờ. Áp dụng migration Payment `AddSePayV2Checkout` cho PostgreSQL đã có dữ liệu. [Cấu hình Sandbox v2](https://developer.sepay.vn/vi/sepay-api/v2/sandbox) · [Xác thực webhook](https://developer.sepay.vn/vi/sepay-webhooks/xac-thuc)
 
 Khi chạy trực tiếp với cổng khác mặc định, đặt `Services__MatchingPricingUrl` và `Services__PaymentUrl` trên Trip, `DriverMatching__TripServiceUrl` trên MatchingPricing và `Checkout__TripServiceUrl` trên Payment. Mặc định Trip dùng cổng `5001`, MatchingPricing dùng `5002` và Payment dùng `5003`.
 
 1. Lấy phương thức đang khả dụng từ `GET /api/payment-methods`. Khi trả khách, gửi `POST /api/trips/{id}/dropoff` kèm `{"paymentMethod":"BANK_TRANSFER"}` hoặc mã phương thức đã chọn. Bỏ body để dùng tiền mặt (`CASH`).
 2. Trip lưu `PAYMENT_PENDING` và sự kiện `trip.payment-requested` cùng lúc. `dropoff` trả `202 Accepted` với header `Location` khi đang chờ Payment. Gọi `GET /api/trips/{id}/payment-retry` để lấy `paymentId` và `checkoutUrl` khi Payment xử lý sự kiện xong.
 3. Với **tiền mặt**, sau khi đã thu tiền, dùng token vai trò `operator` gọi `POST /api/payments/{paymentId}/confirm-cash` qua Gateway.
-4. Với **QR ngân hàng**, **Thẻ quốc tế** hoặc **QR NAPAS**, gửi `GET` tới `checkoutUrl` kèm `Authorization: Bearer <access_token>`. Khi thử thủ công, dùng request **Xem form checkout SePay** trong Postman, lưu response thành tệp HTML và mở bằng trình duyệt để gửi form tới SePay Sandbox.
-5. SePay chuyển trình duyệt về `/api/payments/checkout-return`. Kiểm tra kết quả bằng `GET /api/payments/{id}` kèm Bearer. Payment ghi nhận thành công khi nhận IPN `ORDER_PAID` hợp lệ và đối chiếu đúng mã hóa đơn, phương thức, số tiền và tiền tệ. Response trả `invoiceNumber`, `providerOrderId`, `providerTransactionId` và `providerTransactionRecordId`. Tra cứu `GET /api/trips/{id}` để đối chiếu `paymentId` và cước chuyến. Nếu Payment còn `Pending`, tra cứu lại sau khi IPN được gửi tới.
+4. Gửi `GET` tới `checkoutUrl` với token RideLite. Trong Postman dùng **Mở checkout SePay**, lưu HTML và mở bằng trình duyệt. Với v2, trang hiển thị QR và số VA. Với v1, trang gửi form đến Cổng thanh toán Sandbox.
+5. Với v2, mô phỏng giao dịch tiền vào VA trong Test mode hoặc quét QR khi chạy luồng được cấp tài khoản tương ứng. Chuyển đúng cước trong một giao dịch. RideLite dùng webhook và tra lại giao dịch, tài khoản, VA và trạng thái đơn qua v2 trước khi ghi sổ. Tiền thiếu, thừa hoặc chia nhiều giao dịch cần đối soát ngoại lệ. Với v1, RideLite nhận IPN `ORDER_PAID`. Kiểm tra kết quả bằng `GET /api/payments/{id}` và `GET /api/trips/{id}`. [Mô phỏng giao dịch](https://developer.sepay.vn/vi/tien-ich-khac/test-mode/mo-phong-giao-dich)
 6. Khi xác nhận thu, Payment ghi bút toán, sự kiện `payment.settled` và công việc đồng bộ `mark-paid` trong cùng transaction. Trip nhận xác nhận, chuyển thẳng sang `COMPLETED` và xếp lịch trả tài xế về trạng thái khả dụng. Gọi `GET /api/trips/{id}` để kiểm tra `status`, `paymentId` và `completedAt`.
 
 ### Tài xế nhận cuốc tiếp theo
@@ -247,6 +254,7 @@ Operator tạo hồ sơ qua `POST /api/refunds` và chuyển sang `Processing` q
 
 - **Tiền mặt**. Sau khi giao lại tiền, operator gọi `POST /api/refunds/{id}/complete` với mã biên nhận trong trường `providerRefundId`. Payment lưu mã, danh tính operator và nguồn `OperatorCashReceipt`.
 - **Thẻ SePay Sandbox**. Operator thực hiện void toàn bộ giao dịch đã thu trước khi quyết toán qua SePay, rồi gọi `POST /api/refunds/{id}/confirm-sepay-void`. Payment tra cứu SePay, đối chiếu đơn, giao dịch gốc, mã giao dịch đảo và số tiền. Khi có giao dịch đảo được duyệt, Payment lưu mã trả về và nguồn `SePayCardVoid`. Nếu SePay chưa xác nhận, API trả `409` và giữ hồ sơ ở `Processing`. [API void thẻ SePay](https://developer.sepay.vn/vi/cong-thanh-toan/API/giao-dich/huy-giao-dich) · [API chi tiết đơn](https://developer.sepay.vn/vi/cong-thanh-toan/API/don-hang/chi-tiet-don-hang)
+- **Hoàn QR chuyển khoản v2**. Operator gọi `POST /api/refunds/{id}/reconcile-sepay-v2` sau khi hồ sơ vào `Processing`. Lần đầu gửi lệnh hoàn với khóa chống trùng cố định. HTTP `202` nghĩa là chờ kết quả. Gọi lại cùng endpoint để tra cứu lệnh đã lưu. Chỉ khi SePay trả `succeeded`, Payment mới đảo sổ và phát kết quả Saga. SePay giới hạn hoàn tiền ngoài Sandbox cho tài khoản VietinBank doanh nghiệp đã được cấp quyền. [API hoàn theo đơn hàng](https://developer.sepay.vn/vi/sepay-api/v2/hoan-tien/hoan-tien-don-hang)
 - **Hoàn online theo chứng từ**. Sau khi ngân hàng hoặc đơn vị xử lý đã hoàn tiền và operator đã đối chiếu chứng từ ghi nợ với khoản hoàn, gọi `POST /api/refunds/{id}/confirm-settlement-receipt`. Body gồm số hóa đơn thu gốc, số tiền hoàn, tiền tệ và mã tham chiếu riêng của giao dịch hoàn. Ví dụ dưới đây minh họa hoàn một phần bằng VND.
 
 ```json
@@ -258,7 +266,7 @@ Operator tạo hồ sơ qua `POST /api/refunds` và chuyển sang `Processing` q
 }
 ```
 
-Payment lưu mã chứng từ, danh tính operator và nguồn `OperatorSettlementReceipt`. Một chứng từ dùng cho một hồ sơ. Gửi lại đúng chứng từ cho cùng hồ sơ trả kết quả đã lưu. Luồng áp dụng cho VietQR, NAPAS và thẻ khi có chứng từ hoàn riêng. Xác nhận này ghi nhận khoản tiền đã hoàn bên ngoài. Để xác minh giao dịch void do chính SePay thực hiện, dùng `confirm-sepay-void` ở trên.
+Payment lưu mã chứng từ, danh tính operator và nguồn `OperatorSettlementReceipt`. Một chứng từ dùng cho một hồ sơ. Gửi lại đúng chứng từ cho cùng hồ sơ trả kết quả đã lưu. Luồng áp dụng cho các khoản thu Cổng thanh toán v1 có chứng từ hoàn riêng. Xác nhận này ghi nhận khoản tiền đã hoàn bên ngoài. Để xác minh giao dịch void do chính SePay thực hiện, dùng `confirm-sepay-void` ở trên.
 
 Khi xác nhận thành công, Payment lưu trạng thái và bút toán trong cùng một transaction. Bút toán hoàn đảo cặp tài khoản của bút toán thu gốc theo số tiền đã hoàn. Với database có sẵn, áp dụng migration `RecordSePayReconciliation` theo mục 5.
 

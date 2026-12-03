@@ -65,6 +65,20 @@ internal static class SePayCheckoutForm
         return html.ToString();
     }
 
+    public static string RenderQr(PaymentEntity payment, string qrUrl) => $"""
+        <!doctype html>
+        <html lang="vi">
+        <head><meta charset="utf-8"><title>Thanh toán RideLite</title></head>
+        <body>
+        <h1>Quét QR để chuyển khoản</h1>
+        <p>Số tiền {payment.Amount.ToString("0", CultureInfo.InvariantCulture)} VND</p>
+        <p>Tài khoản ảo {HtmlEncoder.Default.Encode(payment.SePayVirtualAccount!)}</p>
+        <img src="{HtmlEncoder.Default.Encode(qrUrl)}" alt="Mã QR chuyển khoản">
+        <p>Quay lại RideLite để kiểm tra kết quả thanh toán.</p>
+        </body>
+        </html>
+        """;
+
     private static void AppendHiddenField(StringBuilder html, string name, string value)
     {
         html.AppendLine($"""<input type="hidden" name="{name}" value="{HtmlEncoder.Default.Encode(value)}">""");

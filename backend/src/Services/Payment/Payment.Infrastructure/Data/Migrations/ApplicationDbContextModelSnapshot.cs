@@ -134,6 +134,17 @@ namespace Payment.Infrastructure.Data.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<Guid?>("SePayBankAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SePayQrUrl")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<string>("SePayVirtualAccount")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("Status")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -179,6 +190,9 @@ namespace Payment.Infrastructure.Data.Migrations
                         .HasFilter("\"TransferCode\" IS NOT NULL");
 
                     b.HasIndex("TripId");
+
+                    b.HasIndex("SePayBankAccountId", "SePayVirtualAccount")
+                        .IsUnique();
 
                     b.HasIndex(new[] { "ProviderTransactionId" }, "IX_payments_SePayGatewayTransactionId")
                         .IsUnique()

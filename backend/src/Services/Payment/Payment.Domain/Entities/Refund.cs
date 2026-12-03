@@ -101,6 +101,15 @@ public sealed class Refund
         UpdatedAt = persistedTime;
     }
 
+    public void RecordSePayRefundStatus(string providerRefundId, string? operatorSubject, string status)
+    {
+        ProviderRefundId = providerRefundId;
+        ConfirmationSource = RefundConfirmationSource.SePayBankRefund;
+        ConfirmedBy = operatorSubject;
+        ProviderConfirmationStatus = status;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
     public void MarkFailed()
     {
         if (Status is RefundStatus.Succeeded)

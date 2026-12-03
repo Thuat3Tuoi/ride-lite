@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Mvc;
 using Payment.Application.Abstractions.Data;
 using Payment.Application.Abstractions.Messaging;
 using Payment.Application.Features.Checkout;
+using Payment.Application.Features.Checkout.SePayV2;
 using Payment.Application.Features.Payment.Commands.CancelPayment;
 using Payment.Application.Features.Payment.Commands.CompletePayment;
 using Payment.Application.Features.Payment.Commands.CreatePayment;
@@ -78,6 +79,7 @@ public sealed class PaymentsController(IPaymentRepository paymentRepository, IHt
         [FromServices] IPaymentRepository payments,
         [FromServices] CheckoutOptions options,
         [FromServices] LinkGenerator links,
+        [FromServices] SePayV2Checkout v2Checkout,
         CancellationToken cancellationToken)
     {
         if (await CheckPaymentAccessAsync(id, cancellationToken) is { } denied)
@@ -92,6 +94,13 @@ public sealed class PaymentsController(IPaymentRepository paymentRepository, IHt
             || payment.Status is not (PaymentStatus.Pending or PaymentStatus.Processing))
         {
             throw new AppException(PaymentErrors.InvalidCheckoutState);
+        }
+
+        if (payment.ProviderCode == PaymentMethodCodes.SePayV2Provider)
+        {
+            var qrUrl = await v2Checkout.GetQrUrlAsync(payment, cancellationToken);
+            Response.Headers.CacheControl = "no-store";
+            return Content(SePayCheckoutForm.RenderQr(payment, qrUrl), "text/html; charset=utf-8");
         }
 
         if (!options.SePayEnabled)

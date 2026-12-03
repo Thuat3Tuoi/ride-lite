@@ -1,3 +1,4 @@
+using Payment.Domain.Enumerators;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using RideLite.Security.Authorization;
@@ -9,6 +10,7 @@ using Payment.Application.Features.Refund.Commands.ConfirmSePayVoid;
 using Payment.Application.Features.Refund.Commands.ConfirmSettlementReceipt;
 using Payment.Application.Features.Refund.Commands.CreateRefund;
 using Payment.Application.Features.Refund.Commands.ProcessRefund;
+using Payment.Application.Features.Refund.Commands.ReconcileSePayV2Refund;
 using Payment.Application.Features.Refund.Queries.GetRefundById;
 using Payment.Application.Features.Refund.Queries.GetRefundsByPaymentId;
 using Payment.Presentation.Contracts.Requests;
@@ -180,6 +182,16 @@ public sealed class RefundsController : ControllerBase
         var result = await handler.HandleAsync(new ConfirmSettlementReceiptCommand(id, request.InvoiceNumber,
             request.Amount, request.Currency, request.ReceiptReference, subject), cancellationToken);
         return Ok(ToCompletionResponse(result));
+    }
+
+    [HttpPost("{id:long:min(1)}/reconcile-sepay-v2")]
+    public async Task<ActionResult<CompleteRefundResponse>> ReconcileSePayV2(
+        long id, [FromServices] ICommandHandler<ReconcileSePayV2RefundCommand, CompleteRefundResult> handler,
+        CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(new ReconcileSePayV2RefundCommand(id, User.FindFirstValue("sub")), cancellationToken);
+        var response = ToCompletionResponse(result);
+        return result.Status == nameof(RefundStatus.Processing) ? Accepted(response) : Ok(response);
     }
 
     private static CompleteRefundResponse ToCompletionResponse(CompleteRefundResult result) => new(

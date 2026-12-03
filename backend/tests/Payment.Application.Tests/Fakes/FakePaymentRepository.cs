@@ -30,6 +30,9 @@ public sealed class FakePaymentRepository : IPaymentRepository
         return Task.FromResult(Payments.FirstOrDefault(x => x.InvoiceNumber == invoiceNumber));
     }
 
+    public Task<PaymentEntity?> GetBySePayVirtualAccountAsync(Guid bankAccountId, string virtualAccount, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
     public Task<PaymentEntity?> FindTripCheckoutAsync(long tripId, string idempotencyKey, CancellationToken cancellationToken) =>
         Task.FromResult(Payments.FirstOrDefault(payment => payment.TripId == tripId && payment.IsTripCheckout
             && payment.IdempotencyKey == idempotencyKey));

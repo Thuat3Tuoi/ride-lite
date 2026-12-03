@@ -66,6 +66,11 @@ public sealed class PaymentRepository : IPaymentRepository
                 cancellationToken);
     }
 
+    public Task<PaymentEntity?> GetBySePayVirtualAccountAsync(
+        Guid bankAccountId, string virtualAccount, CancellationToken cancellationToken) =>
+        _context.Payments.SingleOrDefaultAsync(payment => payment.SePayBankAccountId == bankAccountId
+            && payment.SePayVirtualAccount == virtualAccount, cancellationToken);
+
     public async Task<PaymentEntity?> FindTripCheckoutAsync(
         long tripId, string idempotencyKey, CancellationToken cancellationToken)
     {

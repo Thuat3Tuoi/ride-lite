@@ -37,6 +37,11 @@ public sealed class CheckoutSettlement(IPaymentRepository payments, TripPaymentS
         var payment = await payments.GetByInvoiceNumberAsync(invoiceNumber, cancellationToken)
             ?? throw new AppException(PaymentErrors.NotFound);
 
+        if (payment.ProviderCode == PaymentMethodCodes.SePayV2Provider)
+        {
+            throw new AppException(PaymentErrors.CheckoutConfirmationRequired);
+        }
+
         if (PaymentMethodCodes.IsOnline(payment.PaymentMethod) && payment.PaymentMethod != paymentMethod)
         {
             throw new AppException(PaymentErrors.InvalidParameters);
@@ -64,6 +69,17 @@ public sealed class CheckoutSettlement(IPaymentRepository payments, TripPaymentS
         }
 
         await SettleAsync(payment, transactionId, cancellationToken);
+    }
+
+    public async Task ConfirmSePayV2Async(PaymentEntity payment, Guid transactionId, CancellationToken cancellationToken)
+    {
+        var receipt = transactionId.ToString();
+        if (payment.Status is PaymentStatus.Pending or PaymentStatus.Processing)
+        {
+            payment.RecordSePayReferences(payment.ProviderOrderId, receipt);
+        }
+
+        await SettleAsync(payment, receipt, cancellationToken);
     }
 
     private async Task SettleAsync(PaymentEntity payment, string receipt, CancellationToken cancellationToken)

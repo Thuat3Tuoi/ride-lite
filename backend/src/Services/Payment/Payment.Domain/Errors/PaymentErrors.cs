@@ -96,6 +96,9 @@ public static class PaymentErrors
     public static readonly ErrorCode RefundReceiptAlreadyUsed = new(
         2021, "This settlement receipt has already been used for a refund.", ErrorType.Conflict);
 
+    public static readonly ErrorCode SePayV2RefundRejected = new(
+        2022, "SePay did not accept this refund request. Check the linked account and refundable balance.", ErrorType.Conflict);
+
     // LedgerEntry (2050 - 2059)
     public static readonly ErrorCode LedgerEntryNotFound = new(
         2050,

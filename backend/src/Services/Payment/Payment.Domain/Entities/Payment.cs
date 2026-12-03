@@ -11,6 +11,9 @@ public sealed class Payment
     public string? ProviderTransactionId { get; private set; }
     public string? ProviderOrderId { get; private set; }
     public string? ProviderTransactionRecordId { get; private set; }
+    public Guid? SePayBankAccountId { get; private set; }
+    public string? SePayVirtualAccount { get; private set; }
+    public string? SePayQrUrl { get; private set; }
     public string? GatewayToken { get; private set; }
     public bool IsTripCheckout { get; private set; }
     public string? InvoiceNumber { get; private set; }
@@ -75,6 +78,19 @@ public sealed class Payment
     {
         IsTripCheckout = true;
         InvoiceNumber = invoiceNumber;
+    }
+
+    public void ConfigureSePayV2Checkout(Guid bankAccountId, string invoiceNumber)
+    {
+        ConfigureTripCheckout(invoiceNumber);
+        SePayBankAccountId = bankAccountId;
+    }
+
+    public void RecordSePayV2Order(string orderId, string virtualAccount, string qrUrl)
+    {
+        ProviderOrderId = orderId;
+        SePayVirtualAccount = virtualAccount;
+        SePayQrUrl = qrUrl;
     }
 
     public void RecordSePayReferences(string? orderId, string? transactionRecordId)

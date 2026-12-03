@@ -20,6 +20,9 @@ public interface IPaymentRepository
         string invoiceNumber,
         CancellationToken cancellationToken = default);
 
+    Task<PaymentEntity?> GetBySePayVirtualAccountAsync(
+        Guid bankAccountId, string virtualAccount, CancellationToken cancellationToken);
+
     Task<PaymentEntity?> FindTripCheckoutAsync(
         long tripId, string idempotencyKey, CancellationToken cancellationToken);
 
