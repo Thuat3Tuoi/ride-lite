@@ -32,7 +32,7 @@ internal static class CompensationRefunds
         return refunds.AsNoTracking().ToListAsync(cancellationToken);
     }
 
-    internal static async Task RecordSettlementAsync(ApplicationDbContext db, PaymentEntity payment, Refund refund,
+    internal static async Task RecordResultAsync(ApplicationDbContext db, PaymentEntity payment, Refund refund,
         CancellationToken cancellationToken)
     {
         // Older Saga refunds encoded the association only in their idempotency key.
@@ -57,23 +57,23 @@ internal static class CompensationRefunds
         List<Refund> refunds, bool publishOpened)
     {
         var succeeded = refunds.Where(refund => refund.Status == RefundStatus.Succeeded).Sum(refund => refund.Amount);
+        var reserved = refunds.Where(refund => refund.Status != RefundStatus.Failed).Sum(refund => refund.Amount);
         var settled = succeeded == payment.Amount;
-        if (!settled && !publishOpened)
+        var failed = reserved < payment.Amount
+            ? refunds.Where(refund => refund.Status == RefundStatus.Failed).MaxBy(refund => refund.Id)
+            : null;
+        if (!settled && failed is null && !publishOpened)
         {
             return;
         }
 
-        var refund = refunds.Where(refund => refund.Status != RefundStatus.Failed)
+        var refund = failed ?? refunds.Where(refund => refund.Status != RefundStatus.Failed)
             .OrderByDescending(refund => !settled && refund.Status != RefundStatus.Succeeded)
             .ThenByDescending(refund => refund.Id)
-            .FirstOrDefault();
-        if (refund is null)
-        {
-            return;
-        }
-
-        db.Outbox.Add(OutboxMessage.Create(
-            settled ? RideEventNames.CompensationRefundSettled : RideEventNames.CompensationRefundOpened,
-            payment.TripId, new CompensationRefund(id, payment.Id, refund.Id, payment.Amount)));
+            .First();
+        var eventName = settled ? RideEventNames.CompensationRefundSettled
+            : failed is not null ? RideEventNames.CompensationRefundFailed : RideEventNames.CompensationRefundOpened;
+        db.Outbox.Add(OutboxMessage.Create(eventName, payment.TripId,
+            new CompensationRefund(id, payment.Id, refund.Id, payment.Amount)));
     }
 }

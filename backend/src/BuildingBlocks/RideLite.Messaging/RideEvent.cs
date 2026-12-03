@@ -15,6 +15,7 @@ public static class RideEventNames
     public const string PaymentSettled = "payment.settled";
     public const string CompensationRequested = "trip.compensation-requested";
     public const string CompensationRefundOpened = "payment.compensation-refund-opened";
+    public const string CompensationRefundFailed = "payment.compensation-refund-failed";
     public const string CompensationRefundSettled = "payment.compensation-refund-settled";
 }
 

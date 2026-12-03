@@ -58,11 +58,15 @@ public sealed class ReconcileSePayV2RefundHandler(IRefundRepository refunds, ISe
         else
         {
             refund.RecordSePayRefundStatus(id, operatorSubject, evidence.Status);
-            if (evidence.Status != "pending")
+            if (evidence.Status == "pending")
+            {
+                await refunds.SaveChangesAsync(cancellationToken);
+            }
+            else
             {
                 refund.MarkFailed();
+                await refunds.SaveFailureAsync(refund, cancellationToken);
             }
-            await refunds.SaveChangesAsync(cancellationToken);
         }
 
         return CompleteRefundResult.FromRefund(refund);

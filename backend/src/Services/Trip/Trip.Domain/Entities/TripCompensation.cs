@@ -9,6 +9,7 @@ public sealed class TripCompensation
     public long? RefundId { get; private set; }
     public DateTimeOffset RequestedAt { get; private set; }
     public DateTimeOffset? CompletedAt { get; private set; }
+    public DateTimeOffset? FailedAt { get; private set; }
 
     private TripCompensation() { }
 
@@ -22,7 +23,7 @@ public sealed class TripCompensation
         RequestedAt = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
     }
 
-    public void RecordRefund(long refundId, bool settled)
+    public void RecordRefund(long refundId, bool settled, bool failed = false)
     {
         if (refundId <= 0)
         {
@@ -39,6 +40,12 @@ public sealed class TripCompensation
         {
             RefundId = refundId;
             CompletedAt = DateTimeOffset.UtcNow;
+            FailedAt = null;
+        }
+        else if (failed && FailedAt is null)
+        {
+            RefundId = refundId;
+            FailedAt = DateTimeOffset.UtcNow;
         }
     }
 }

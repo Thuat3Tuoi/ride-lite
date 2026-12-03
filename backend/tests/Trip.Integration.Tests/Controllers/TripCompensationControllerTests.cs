@@ -68,6 +68,49 @@ public sealed class TripCompensationControllerTests
         Assert.False(await db.Outbox.AnyAsync(row => row.Name == RideEventNames.CompensationRequested));
     }
 
+    [Fact]
+    public async Task RefundFailureIsVisibleAndDelayedEventsCannotHideIt()
+    {
+        using var factory = new TripApiFactory();
+        using var client = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var trip = await SeedTripAsync(db, TripStatus.CANCELLED);
+        var handler = ActivatorUtilities.CreateInstance<TripEventHandler>(scope.ServiceProvider);
+        const long paymentId = 411;
+        const long refundId = 12;
+        await handler.HandleAsync(OutboxMessage.Create(RideEventNames.PaymentSettled, trip.Id,
+            new PaymentSettled(paymentId, trip.Cost!.Value)), default);
+        var row = await db.Compensations.SingleAsync();
+        var refund = new CompensationRefund(row.Id, paymentId, refundId, row.Amount);
+
+        await DeliverAsync(RideEventNames.CompensationRefundFailed, refund);
+        await DeliverAsync(RideEventNames.CompensationRefundOpened, refund);
+        await DeliverAsync(RideEventNames.CompensationRefundFailed, refund);
+
+        var path = $"/trips/{trip.Id}/compensation";
+        var failed = await client.GetFromJsonAsync<TripCompensationController.CompensationResponse>(path);
+        Assert.Equal("Failed", failed!.Status);
+        Assert.Equal(refundId, failed.RefundId);
+        Assert.NotNull(failed.FailedAt);
+        Assert.Null(failed.CompletedAt);
+
+        var replacement = refund with { RefundId = 13 };
+        await DeliverAsync(RideEventNames.CompensationRefundSettled, replacement);
+        await DeliverAsync(RideEventNames.CompensationRefundFailed, refund);
+        var complete = await client.GetFromJsonAsync<TripCompensationController.CompensationResponse>(path);
+        Assert.Equal("Completed", complete!.Status);
+        Assert.Equal(replacement.RefundId, complete.RefundId);
+        Assert.NotNull(complete.CompletedAt);
+
+        async Task DeliverAsync(string name, CompensationRefund result)
+        {
+            await handler.HandleAsync(OutboxMessage.Create(name, trip.Id, result), default);
+            await db.SaveChangesAsync();
+        }
+    }
+
     private static async Task<TripEntity> SeedTripAsync(ApplicationDbContext db, TripStatus status)
     {
         var rider = Rider.Create("Test Rider", "0900000951");

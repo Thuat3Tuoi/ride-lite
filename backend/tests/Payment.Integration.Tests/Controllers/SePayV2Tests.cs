@@ -10,8 +10,10 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Payment.Application.Features.Checkout;
 using Payment.Application.Features.Checkout.SePayV2;
 using Payment.Infrastructure.Data.DataContext;
+using Payment.Infrastructure.Services.Messaging;
 using Payment.Integration.Tests.Infrastructure;
 using Payment.Presentation.Contracts.Responses;
+using RideLite.Messaging;
 using Xunit;
 
 namespace Payment.Integration.Tests.Controllers;
@@ -26,12 +28,16 @@ public sealed class SePayV2Tests
     private static readonly Guid TransactionId = Guid.NewGuid();
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task BankTransferUsesV2AndOnlyPostsVerifiedProviderEvidence(bool recoverExistingOrder)
+    [InlineData(false, "succeeded")]
+    [InlineData(true, "succeeded")]
+    [InlineData(false, "failed")]
+    [InlineData(false, "rejected")]
+    public async Task BankTransferUsesV2AndOnlyPostsVerifiedProviderEvidence(bool recoverExistingOrder, string resultStatus)
     {
         using var factory = new PaymentApiFactory(enableSePay: true);
-        var provider = new Provider(recoverExistingOrder);
+        var compensation = resultStatus != "succeeded";
+        var refundAmount = compensation ? 50000 : 23000;
+        var provider = new Provider(recoverExistingOrder, refundAmount, resultStatus);
         using var app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<CheckoutOptions>();
@@ -82,20 +88,49 @@ public sealed class SePayV2Tests
         var collection = await db.LedgerEntries.AsNoTracking().SingleAsync();
         Assert.Equal("SEPAY_CLEARING", collection.DebitAccount);
 
-        var createdRefund = await client.PostAsJsonAsync("/refunds", new { paymentId = payment.Id, amount = 23000, idempotencyKey = "partial" });
-        Assert.Equal(HttpStatusCode.Created, createdRefund.StatusCode);
-        var refund = (await createdRefund.Content.ReadFromJsonAsync<CreateRefundResponse>())!;
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/refunds/{refund.Id}/process", null)).StatusCode);
-        var path = $"/refunds/{refund.Id}/reconcile-sepay-v2";
+        var compensationId = Guid.NewGuid();
+        long refundId;
+        if (compensation)
+        {
+            var handler = ActivatorUtilities.CreateInstance<PaymentEventHandler>(scope.ServiceProvider);
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await handler.HandleAsync(OutboxMessage.Create(RideEventNames.CompensationRequested, 100,
+                new CompensationRequested(compensationId, payment.Id, refundAmount)), default);
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            refundId = (await db.Refunds.AsNoTracking().SingleAsync()).Id;
+        }
+        else
+        {
+            using var createdRefund = await client.PostAsJsonAsync("/refunds",
+                new { paymentId = payment.Id, amount = refundAmount, idempotencyKey = "partial" });
+            Assert.Equal(HttpStatusCode.Created, createdRefund.StatusCode);
+            refundId = (await createdRefund.Content.ReadFromJsonAsync<CreateRefundResponse>())!.Id;
+        }
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/refunds/{refundId}/process", null)).StatusCode);
+        var path = $"/refunds/{refundId}/reconcile-sepay-v2";
         Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsync(path, null)).StatusCode);
         Assert.Equal(1, await db.LedgerEntries.CountAsync());
         var done = await client.PostAsync(path, null);
         Assert.Equal(HttpStatusCode.OK, done.StatusCode);
-        Assert.Equal("SePayBankRefund", (await done.Content.ReadFromJsonAsync<CompleteRefundResponse>())!.ConfirmationSource);
+        var completed = (await done.Content.ReadFromJsonAsync<CompleteRefundResponse>())!;
+        Assert.Equal("SePayBankRefund", completed.ConfirmationSource);
+        Assert.Equal(resultStatus, completed.ProviderConfirmationStatus);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync(path, null)).StatusCode);
         Assert.Equal(1, provider.RefundAttempts);
         Assert.Equal(1, provider.RefundReads);
-        var reversal = await db.LedgerEntries.AsNoTracking().SingleAsync(entry => entry.RefundId == refund.Id);
+        if (compensation)
+        {
+            Assert.Equal("Failed", completed.Status);
+            Assert.Equal(1, await db.LedgerEntries.CountAsync());
+            var failed = await db.Outbox.SingleAsync(row => row.Name == RideEventNames.CompensationRefundFailed);
+            Assert.Equal(new CompensationRefund(compensationId, payment.Id, refundId, refundAmount),
+                failed.Read<CompensationRefund>());
+            Assert.False(await db.Outbox.AnyAsync(row => row.Name == RideEventNames.CompensationRefundSettled));
+            return;
+        }
+
+        var reversal = await db.LedgerEntries.AsNoTracking().SingleAsync(entry => entry.RefundId == refundId);
         Assert.Equal(23000, reversal.Amount);
         Assert.Equal("SEPAY_CLEARING", reversal.CreditAccount);
     }
@@ -114,7 +149,7 @@ public sealed class SePayV2Tests
         return client.SendAsync(request);
     }
 
-    private sealed class Provider(bool recoverExistingOrder) : HttpMessageHandler
+    private sealed class Provider(bool recoverExistingOrder, int refundAmount, string resultStatus) : HttpMessageHandler
     {
         private string? _orderCode;
         public int OrderAttempts { get; private set; }
@@ -166,21 +201,21 @@ public sealed class SePayV2Tests
                 RefundAttempts++;
                 Assert.StartsWith("ridelite-", Assert.Single(request.Headers.GetValues("X-Idempotency-Key")));
                 var json = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
-                Assert.Equal(23000, json.GetProperty("refund_amount").GetInt64());
+                Assert.Equal(refundAmount, json.GetProperty("refund_amount").GetInt64());
                 Assert.Equal(TransactionId, json.GetProperty("transaction_id").GetGuid());
                 return Wrap(Refund("pending"));
             }
             Assert.Equal(refundPath, path);
             RefundReads++;
-            return Wrap(Refund("succeeded"));
+            return Wrap(Refund(resultStatus));
         }
 
         private object Order() => new { id = OrderId, order_code = _orderCode, amount = 50000,
             status = OrderPaid ? "Paid" : "Pending", paid_amount = OrderPaid ? 50000 : 0, bank_name = "VietinBank",
             va = new[] { new { va_number = Va, amount = 50000, status = OrderPaid ? "Paid" : "Unpaid" } } };
 
-        private static object Refund(string status) => new { refund_id = "RF-DEMO", order_type = "va_order",
-            order_id = OrderId, transaction_id = TransactionId, amount = 23000, currency = "VND", status };
+        private object Refund(string status) => new { refund_id = "RF-DEMO", order_type = "va_order",
+            order_id = OrderId, transaction_id = TransactionId, amount = refundAmount, currency = "VND", status };
 
         private static HttpResponseMessage Wrap(object data) => new(HttpStatusCode.OK)
         {

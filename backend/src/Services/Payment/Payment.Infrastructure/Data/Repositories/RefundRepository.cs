@@ -121,6 +121,15 @@ public sealed class RefundRepository : IRefundRepository
         }
     }
 
+    public async Task SaveFailureAsync(Refund refund, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        var payment = await CompensationRefunds.LockPaymentAsync(_context, refund.PaymentId, cancellationToken);
+        await SaveChangesAsync(cancellationToken);
+        await CompensationRefunds.RecordResultAsync(_context, payment, refund, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task SaveSettlementAsync(Refund refund, CancellationToken cancellationToken = default)
     {
         await using var transaction = _context.Database.CurrentTransaction is null
@@ -155,7 +164,7 @@ public sealed class RefundRepository : IRefundRepository
             throw new AppException(PaymentErrors.InvalidRefundState);
         }
 
-        await CompensationRefunds.RecordSettlementAsync(_context, payment, refund, cancellationToken);
+        await CompensationRefunds.RecordResultAsync(_context, payment, refund, cancellationToken);
         if (transaction is not null)
         {
             await transaction.CommitAsync(cancellationToken);

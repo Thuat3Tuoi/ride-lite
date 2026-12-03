@@ -28,9 +28,10 @@ public sealed class TripCompensationController(ITripCompensationRepository compe
 
     private static CompensationResponse ToResponse(TripCompensation row) => new(
         row.Id, row.TripId, row.PaymentId, row.Amount, row.RefundId,
-        row.CompletedAt.HasValue ? "Completed" : row.RefundId.HasValue ? "AwaitingRefundEvidence" : "Requested",
-        row.RequestedAt, row.CompletedAt);
+        row.CompletedAt.HasValue ? "Completed" : row.FailedAt.HasValue ? "Failed"
+            : row.RefundId.HasValue ? "AwaitingRefundEvidence" : "Requested",
+        row.RequestedAt, row.CompletedAt, row.FailedAt);
 
     public sealed record CompensationResponse(Guid Id, long TripId, long PaymentId, decimal Amount, long? RefundId,
-        string Status, DateTimeOffset RequestedAt, DateTimeOffset? CompletedAt);
+        string Status, DateTimeOffset RequestedAt, DateTimeOffset? CompletedAt, DateTimeOffset? FailedAt = null);
 }

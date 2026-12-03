@@ -27,6 +27,8 @@ public interface IRefundRepository
     Task SaveChangesAsync(
         CancellationToken cancellationToken = default);
 
+    Task SaveFailureAsync(Refund refund, CancellationToken cancellationToken = default);
+
     Task SaveSettlementAsync(
         Refund refund,
         CancellationToken cancellationToken = default);

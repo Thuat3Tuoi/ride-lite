@@ -193,3 +193,11 @@ INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('20261203102000_ReleaseDroppedOffDrivers', '10.0.14');
 
 COMMIT;
+
+START TRANSACTION;
+ALTER TABLE trip_compensations ADD "FailedAt" timestamp with time zone;
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261203122208_RecordCompensationFailure', '10.0.14');
+
+COMMIT;

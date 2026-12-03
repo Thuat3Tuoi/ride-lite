@@ -235,7 +235,7 @@ Trước mỗi lệnh, dùng `ConnectionStrings__Database` trỏ vào database t
      --startup-project src/Services/Payment/Payment.Presentation/Payment.Presentation.csproj
    ```
 
-Với database đã có dữ liệu, migration `ReleaseDroppedOffDrivers` của Trip xếp lịch trả tài xế cho các chuyến đã trả khách còn chờ thanh toán. Migration `UniqueSettlementReceipt` của Payment ngăn một mã chứng từ hoàn online được ghi cho hai hồ sơ. Migration `AddSePayV2Checkout` lưu tài khoản và VA cho đơn chuyển khoản mới. Volume mới nhận các thay đổi từ script khởi tạo.
+Với database đã có dữ liệu, migration `ReleaseDroppedOffDrivers` của Trip xếp lịch trả tài xế cho các chuyến đã trả khách còn chờ thanh toán. Migration `UniqueSettlementReceipt` của Payment ngăn một mã chứng từ hoàn online được ghi cho hai hồ sơ. Migration `AddSePayV2Checkout` lưu tài khoản và VA cho đơn chuyển khoản mới. Áp dụng thêm `LinkTripCompensation` cho Payment và `RecordCompensationFailure` cho Trip để hai dịch vụ đối chiếu số tiền đã hoàn và lưu lúc bồi thường thất bại. Với hồ sơ cũ đang chờ do lỗi, operator gửi lại `POST /api/trips/{id}/compensation` để xử lý lại cùng hồ sơ. Volume mới nhận các thay đổi từ script khởi tạo.
 
 *Kết quả mong đợi:* Dòng thông báo `Applying migration '...'` và `Done.` hiển thị cho từng dịch vụ mà không có lỗi.
 

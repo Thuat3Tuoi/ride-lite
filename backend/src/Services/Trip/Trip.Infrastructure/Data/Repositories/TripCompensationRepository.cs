@@ -20,7 +20,7 @@ public sealed class TripCompensationRepository(ApplicationDbContext db) : ITripC
         var existing = await GetAsync(tripId, cancellationToken);
         if (existing is not null)
         {
-            if (existing.RefundId is null && existing.CompletedAt is null)
+            if (existing.CompletedAt is null && existing.FailedAt is null)
             {
                 db.Outbox.Add(OutboxMessage.Create(RideEventNames.CompensationRequested, tripId,
                     new CompensationRequested(existing.Id, existing.PaymentId, existing.Amount)));

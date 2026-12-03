@@ -55,6 +55,7 @@ public sealed class TripEventHandler(
                         ? TripErrors.PaymentCheckoutConflict : TripErrors.PaymentCheckoutRejected).Code);
                 }
                 break;
+            case RideEventNames.CompensationRefundFailed:
             case RideEventNames.CompensationRefundOpened:
             case RideEventNames.CompensationRefundSettled:
                 var refund = message.Read<CompensationRefund>();
@@ -65,7 +66,9 @@ public sealed class TripEventHandler(
                     throw new InvalidOperationException("Refund does not match the trip compensation.");
                 }
 
-                compensation.RecordRefund(refund.RefundId, message.Name == RideEventNames.CompensationRefundSettled);
+                compensation.RecordRefund(refund.RefundId,
+                    settled: message.Name == RideEventNames.CompensationRefundSettled,
+                    failed: message.Name == RideEventNames.CompensationRefundFailed);
                 break;
             default:
                 throw new InvalidOperationException("Unexpected Trip event.");

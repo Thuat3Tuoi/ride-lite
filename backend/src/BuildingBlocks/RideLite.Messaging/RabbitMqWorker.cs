@@ -20,7 +20,8 @@ internal sealed class RabbitMqWorker<TContext>(
     [
         ("ridelite.trip", [RideEventNames.TripAccepted, RideEventNames.PaymentSettled,
             RideEventNames.PaymentCheckoutOpened, RideEventNames.PaymentCheckoutRejected,
-            RideEventNames.CompensationRefundOpened, RideEventNames.CompensationRefundSettled]),
+            RideEventNames.CompensationRefundOpened, RideEventNames.CompensationRefundSettled,
+            RideEventNames.CompensationRefundFailed]),
         ("ridelite.matching", [RideEventNames.RideCompleted, RideEventNames.RideCancelled]),
         ("ridelite.payment", [RideEventNames.TripPaymentRequested, RideEventNames.CompensationRequested])
     ];
