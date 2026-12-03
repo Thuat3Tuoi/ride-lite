@@ -1,5 +1,18 @@
 # Báo cáo đối chiếu RideLite với yêu cầu Kiến trúc phần mềm
 
+## Kết quả hoàn thiện backend ngày 03/12/2026
+
+Phạm vi nghiệm thu là backend theo §1–9 của đề. Giao diện Rider/Driver ở §3.1 là tùy chọn. Đã chạy toàn solution với **550/550 test đạt** và chạy các luồng sau qua Gateway trên một bộ Compose riêng với Keycloak, RabbitMQ và PostgreSQL/PostGIS. Các ID bên dưới thuộc bộ dữ liệu của lần chạy này.
+
+| Yêu cầu | Kết quả kiểm tra |
+|---|---|
+| §2.2, §4 · Điều phối và vòng đời | Driver 1 trả khách chuyến 7 trong lúc Payment dừng rồi nhận chuyến 8. Chuyến 7 chuyển từ `PAYMENT_PENDING` sang `PAYMENT_FAILED` khi Payment từ chối mở checkout. Khi thu thành công sau lần thử lại, sự kiện đến muộn của chuyến 7 vẫn giữ Driver ở `busy` cho chuyến 8. Sau khi trả khách chuyến 8, Driver về `available`. [Trạng thái Trip](../backend/src/Services/Trip/Trip.Domain/Entities/Trip.cs) |
+| §5.3, §7, §9.2 · Hoàn tiền, ghi sổ và Saga | Tiền mặt hoàn thành qua Gateway. Với thẻ, VietQR và NAPAS, mỗi khoản thu thử là **43.827 VND**. Operator đối chiếu một chứng từ cho mỗi hồ sơ. Ba yêu cầu xác nhận đồng thời cùng trả 200, PostgreSQL có đúng một bút toán đảo cho mỗi khoản, Saga sang `Completed`. Rider gọi API bị từ chối với 403. Sai số tiền hoặc dùng chứng từ của hồ sơ khác trả 409. IPN thu và chứng từ online trong phép thử là dữ liệu mô phỏng. [API đối soát và định dạng chứng từ](../README.md#xác-nhận-hoàn-tiền) |
+| §9.3 · Tỷ lệ lỗi thanh toán khi khởi động lại | Khi checkout của chuyến 7 bị từ chối, Prometheus lưu mẫu 0 tại thời điểm bắt đầu counter (17:26:32.538) rồi mẫu 1 tại lần thu thập lúc 17:26:41.734. Quy tắc `ridelite:payment_failure_ratio` cho kết quả **26,95%** ở lần đọc sau đó. Đây là tỷ lệ ước lượng từ counter trong cửa sổ 15 phút của stack thử. [Cấu hình scrape](../docker/observability/prometheus.yml) · [Cách tính](../docker/observability/ridelite-rules.yml) |
+| Nâng cấp dữ liệu đang sử dụng | Khởi tạo database mới từ script và thử nâng cấp hai database PostgreSQL từ schema cũ bằng SQL do EF sinh. Migration Trip xếp lại chuyến 7 đã trả khách ở `PAYMENT_FAILED`. Migration Payment tạo unique index cho mã chứng từ đối soát. [Hướng dẫn nâng cấp](HUONG_DAN_CAI_DAT.md) |
+
+**Giới hạn của SePay Sandbox.** Hai hóa đơn thẻ 65.740 VND đã thử void trực tiếp đều nhận HTTP 500 và vẫn chỉ có giao dịch thu. Nguồn `OperatorSettlementReceipt` xác định người vận hành đã kiểm chứng một khoản hoàn bên ngoài. Nguồn `SePayCardVoid` yêu cầu Payment đọc được giao dịch đảo hợp lệ từ SePay. Đề §5.3 yêu cầu có hoàn tiền, bồi thường và chống thu lặp. Đề không chỉ định một cổng thanh toán.
+
 ## Kết quả cập nhật ngày 03/12/2026
 
 | Yêu cầu | Kết quả |

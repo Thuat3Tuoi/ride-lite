@@ -235,6 +235,8 @@ Trước mỗi lệnh, dùng `ConnectionStrings__Database` trỏ vào database t
      --startup-project src/Services/Payment/Payment.Presentation/Payment.Presentation.csproj
    ```
 
+Với database đã có dữ liệu, migration `ReleaseDroppedOffDrivers` của Trip xếp lịch trả tài xế cho các chuyến đã trả khách còn chờ thanh toán. Migration `UniqueSettlementReceipt` của Payment ngăn một mã chứng từ hoàn online được ghi cho hai hồ sơ. Volume mới nhận cả hai thay đổi từ script khởi tạo.
+
 *Kết quả mong đợi:* Dòng thông báo `Applying migration '...'` và `Done.` hiển thị cho từng dịch vụ mà không có lỗi.
 
 ### Bước 5: Biên dịch toàn bộ Solution
