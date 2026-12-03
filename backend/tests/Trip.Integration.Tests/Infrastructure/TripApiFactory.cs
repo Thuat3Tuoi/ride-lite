@@ -21,6 +21,7 @@ public sealed class TripApiFactory : WebApplicationFactory<Program>
     private int _dispatchRequests;
 
     public Func<CancellationToken, Task<HttpResponseMessage>>? OnPricingRequest { get; set; }
+    public Func<HttpResponseMessage>? OnDispatchRequest { get; set; }
     public int DispatchRequests => Volatile.Read(ref _dispatchRequests);
 
     public TripApiFactory()
@@ -64,6 +65,10 @@ public sealed class TripApiFactory : WebApplicationFactory<Program>
                 && !path.EndsWith("/release-driver"))
             {
                 Interlocked.Increment(ref factory._dispatchRequests);
+                if (factory.OnDispatchRequest is { } dispatch)
+                {
+                    return Task.FromResult(dispatch());
+                }
             }
 
             var response = path switch

@@ -81,6 +81,9 @@ public static class TripErrors
     public static readonly ErrorCode QuotePending = new(
         1018, "The trip does not have a fare quote yet.", ErrorType.Conflict);
 
+    public static readonly ErrorCode MatchingRequestRejected = new(
+        1019, "Matching and Pricing Service could not fulfil the quote or dispatch request.", ErrorType.Conflict);
+
     // Rider (1020 - 1029)
     public static readonly ErrorCode RiderNotFound = new(
         1020,

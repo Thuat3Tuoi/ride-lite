@@ -54,7 +54,7 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
         TripFare fare;
         try
         {
-            fare = await _pricingService.CalculateFareAsync(trip, cancellationToken);
+            fare = await _pricingService.CalculateFareAsync(trip, _tripWriter, cancellationToken);
         }
         catch (AppException exception) when (exception.Error == TripErrors.MatchingPricingUnavailable)
         {
@@ -83,7 +83,7 @@ public sealed class CreateTripHandler : ICommandHandler<CreateTripCommand, Creat
         {
             try
             {
-                await _matchingClient.StartMatchingAsync(trip.Id, cancellationToken);
+                await _matchingClient.StartMatchingAsync(trip, _tripWriter, cancellationToken);
                 await _tripWriter.ReloadAsync(trip, cancellationToken);
             }
             catch (AppException exception) when (exception.Error == TripErrors.MatchingPricingUnavailable)

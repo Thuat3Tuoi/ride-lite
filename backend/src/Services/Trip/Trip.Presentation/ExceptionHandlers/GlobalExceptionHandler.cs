@@ -1,3 +1,4 @@
+using Trip.Application.Abstractions.Pricing;
 using BuildingBlocks.SharedKernel.Errors;
 using BuildingBlocks.SharedKernel.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
@@ -37,6 +38,13 @@ public sealed class GlobalExceptionHandler(
             : MapStatusCode(error.Type);
 
         context.Response.StatusCode = statusCode;
+
+        if (exception is RejectedTripMatchingException rejected)
+        {
+            await context.Response.WriteAsJsonAsync(
+                new { code = error.Code, message = error.Message, tripId = rejected.TripId }, cancellationToken);
+            return true;
+        }
 
         await context.Response.WriteAsJsonAsync(
             new

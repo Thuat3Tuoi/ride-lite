@@ -26,7 +26,7 @@ public sealed class RetryTripQuoteHandler(ITripReader tripReader, ITripWriter tr
             return new RetryTripQuoteResult(trip.Id, savedCost, trip.PricingMethod, trip.Status.ToString());
         }
 
-        var fare = await pricing.CalculateFareAsync(trip, cancellationToken);
+        var fare = await pricing.CalculateFareAsync(trip, tripWriter, cancellationToken);
         trip.RecordQuote(fare.Amount, fare.PricingMethod);
         await tripWriter.SaveChangesAsync(cancellationToken);
 

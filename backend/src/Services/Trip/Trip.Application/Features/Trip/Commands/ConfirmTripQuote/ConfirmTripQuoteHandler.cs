@@ -51,7 +51,7 @@ public sealed class ConfirmTripQuoteHandler : ICommandHandler<ConfirmTripQuoteCo
 
         if (trip.Status == TripStatus.SEARCHING_DRIVER)
         {
-            await _matchingClient.StartMatchingAsync(trip.Id, cancellationToken);
+            await _matchingClient.StartMatchingAsync(trip, _tripWriter, cancellationToken);
             await _tripWriter.ReloadAsync(trip, cancellationToken);
         }
 

@@ -123,6 +123,7 @@ public sealed class TripsControllerTests
         await factory.InitializeDatabaseAsync();
         var riderId = await CreateRiderAsync(client, "0922000098");
         long savedTripId = 0;
+        var pricingAttempts = 0;
         factory.OnPricingRequest = async cancellationToken =>
         {
             using var scope = factory.Services.CreateScope();
@@ -131,6 +132,7 @@ public sealed class TripsControllerTests
             Assert.Equal(TripStatus.REQUESTED, row.Status);
             Assert.Null(row.Cost);
             savedTripId = row.Id;
+            pricingAttempts++;
             return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
         };
 
@@ -140,6 +142,7 @@ public sealed class TripsControllerTests
         using var created = await client.PostAsJsonAsync("/trips", request);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var trip = await created.Content.ReadFromJsonAsync<TripResponse>();
+        Assert.Equal(3, pricingAttempts);
         Assert.Equal(savedTripId, trip!.Id);
         Assert.True(trip.QuotePending);
         Assert.Null(trip.Cost);
@@ -183,6 +186,65 @@ public sealed class TripsControllerTests
         Assert.Equal("SEARCHING_DRIVER", saved!.Status);
         Assert.Equal(quote.Cost, saved.Cost);
         Assert.Equal(1, factory.DispatchRequests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PermanentMatchingRejection_StopsAfterOneRequestAndClosesSavedTrip(bool duringDispatch)
+    {
+        using var factory = new TripApiFactory();
+        using var client = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
+        var riderId = await CreateRiderAsync(client, "0922000001");
+        var quoteCalls = 0;
+        factory.OnPricingRequest = _ =>
+        {
+            quoteCalls++;
+            var response = duringDispatch
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { fare = 9000, currency = "VND" }) }
+                : new HttpResponseMessage(HttpStatusCode.BadRequest);
+            return Task.FromResult(response);
+        };
+        factory.OnDispatchRequest = () => new HttpResponseMessage(HttpStatusCode.BadRequest);
+        var request = new CreateTripRequest(riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m,
+            AutoConfirmQuote: true);
+
+        using var response = await client.PostAsJsonAsync("/trips", request);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1019, error.GetProperty("code").GetInt32());
+        var path = $"/trips/{error.GetProperty("tripId").GetInt64()}";
+        var trip = await client.GetFromJsonAsync<TripResponse>(path);
+        Assert.Equal("CANCELLED", trip!.Status);
+        Assert.Equal("SYSTEM", trip.CancelledBy);
+        Assert.False(trip.QuotePending);
+        using var repeated = await client.PostAsync(path + (duringDispatch ? "/confirm-quote" : "/retry-quote"), null);
+        Assert.False(repeated.IsSuccessStatusCode);
+        Assert.Equal(1, quoteCalls);
+        Assert.Equal(duringDispatch ? 1 : 0, factory.DispatchRequests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TransientDispatch_RetriesSameTripAtMostThreeTimes(bool recovers)
+    {
+        using var factory = new TripApiFactory();
+        using var client = factory.CreateClient();
+        await factory.InitializeDatabaseAsync();
+        var riderId = await CreateRiderAsync(client, "0922000001");
+        factory.OnDispatchRequest = () => new HttpResponseMessage(
+            recovers && factory.DispatchRequests == 2 ? HttpStatusCode.NoContent : HttpStatusCode.ServiceUnavailable);
+        var request = new CreateTripRequest(riderId, "Start", 10.77m, 106.69m, "End", 10.79m, 106.72m,
+            AutoConfirmQuote: true);
+
+        using var response = await client.PostAsJsonAsync("/trips", request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var trip = await response.Content.ReadFromJsonAsync<TripResponse>();
+        Assert.Equal("SEARCHING_DRIVER", trip!.Status);
+        Assert.Equal(!recovers, trip.DispatchPending == true);
+        Assert.Equal(recovers ? 2 : 3, factory.DispatchRequests);
     }
 
     [Fact]
