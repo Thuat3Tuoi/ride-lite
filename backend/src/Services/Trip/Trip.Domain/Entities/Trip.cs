@@ -140,6 +140,7 @@ public sealed class Trip
     public void DropOff(string? paymentMethod = null)
     {
         State.DropOff(this);
+        ScheduleDriverRelease();
         PaymentMethod = paymentMethod;
         if (paymentMethod is not null)
         {

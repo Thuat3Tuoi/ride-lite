@@ -310,6 +310,11 @@ public sealed class TripsControllerTests
         var checkout = await droppedOff.Content.ReadFromJsonAsync<
             Trip.Application.Features.Trip.Commands.DropOffTrip.DropOffTripResult>();
         Assert.Null(checkout!.PaymentId);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            Assert.True(await db.Set<Trip.Domain.Entities.TripDriverRelease>().AnyAsync(row => row.TripId == tripId));
+        }
         var unpaidCompletion = await client.PostAsJsonAsync($"/trips/{tripId}/complete", new { });
         Assert.Equal(HttpStatusCode.BadRequest, unpaidCompletion.StatusCode);
 

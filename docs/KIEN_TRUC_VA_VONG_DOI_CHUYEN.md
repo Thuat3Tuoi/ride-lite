@@ -74,7 +74,7 @@ flowchart TD
 ```
 
 - Nếu Rider chọn tự xác nhận, Trip so giá và phương thức kỳ vọng khi được cung cấp. Khi có chênh lệch, chuyến giữ `REQUESTED` để Rider xem lại giá. Một yêu cầu báo giá độc lập qua `/api/trip-quotes` không tạo chuyến.
-- Trip cho phép hủy từ `REQUESTED`, `SEARCHING_DRIVER`, `DRIVER_ACCEPTED`, `DRIVER_ARRIVED` và `IN_PROGRESS`. Nếu đã có tài xế, Trip lên lịch giải phóng tài xế. Matching mặc định mời một lượt đầu và tối đa ba lượt tiếp theo.
+- Trip cho phép hủy từ `REQUESTED`, `SEARCHING_DRIVER`, `DRIVER_ACCEPTED`, `DRIVER_ARRIVED` và `IN_PROGRESS`. Nếu đã có tài xế, cả thao tác hủy và thao tác trả khách đều lưu yêu cầu giải phóng tài xế cùng transaction. Matching kiểm tra mã chuyến tài xế đang chạy khi nhận yêu cầu. Matching mặc định mời một lượt đầu và tối đa ba lượt tiếp theo.
 - Khi lấy giá hoặc bắt đầu điều phối, HTTP `400` từ Matching dừng ngay. Trip đã lưu chuyển sang `CANCELLED` do `SYSTEM`, API trả `409` với mã `1019` và `tripId`. HTTP `503` được thử lại với backoff và jitter, tối đa ba lần gọi cho mỗi thao tác. Mỗi lần điều phối dùng cùng mã chuyến.
 - Tiền mặt chờ nhân viên xác nhận thu. SePay chờ IPN hợp lệ. Khi mở lại checkout đang chờ, Trip dùng cùng `PaymentAttemptId`. Khi checkout trước đã bị từ chối, lần thanh toán mới có ID riêng. Trạng thái `PAID` của dữ liệu cũ có thể chuyển sang `COMPLETED` khi khớp khoản thu.
 - Nếu xác nhận thu đúng cước đến sau khi chuyến đã `CANCELLED` hoặc `NO_DRIVER_FOUND` và Trip chưa ghi nhận thanh toán, Trip mở hồ sơ bồi thường. Payment tạo khoản hoàn, phát kết quả để Trip kết thúc hồ sơ sau khi xác nhận hoàn. [Xử lý sự kiện của Trip](../backend/src/Services/Trip/Trip.Infrastructure/Services/Messaging/TripEventHandler.cs)

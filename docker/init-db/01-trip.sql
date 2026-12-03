@@ -180,3 +180,16 @@ INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('20261202132316_AllowPendingTripQuote', '10.0.14');
 
 COMMIT;
+
+START TRANSACTION;
+
+INSERT INTO trip_driver_releases ("TripId", "Attempts", "Status", "NextAttemptAt", "Version")
+SELECT "Id", 0, 'Pending', CURRENT_TIMESTAMP, gen_random_uuid()
+FROM trips
+WHERE "DriverId" IS NOT NULL AND "DroppedOffAt" IS NOT NULL AND "Status" IN ('PAYMENT_PENDING', 'PAYMENT_FAILED', 'PAID')
+ON CONFLICT ("TripId") DO NOTHING;
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261203102000_ReleaseDroppedOffDrivers', '10.0.14');
+
+COMMIT;

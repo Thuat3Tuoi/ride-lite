@@ -291,7 +291,8 @@ public class TripTests
         Assert.Throws<InvalidOperationException>(() => trip.MarkPaymentSuccessful(0));
         Assert.Equal(TripStatus.PAYMENT_PENDING, trip.Status);
         Assert.Null(trip.PaymentId);
-        Assert.Null(trip.DriverRelease);
+        var releaseAtDropoff = trip.DriverRelease;
+        Assert.NotNull(releaseAtDropoff);
 
         trip.MarkPaymentSuccessful(123L);
 
@@ -299,7 +300,7 @@ public class TripTests
         Assert.Equal(123L, trip.PaymentId);
         Assert.NotNull(trip.CompletedAt);
         Assert.Equal(trip.PaidAt, trip.CompletedAt);
-        Assert.NotNull(trip.DriverRelease);
+        Assert.Same(releaseAtDropoff, trip.DriverRelease);
     }
 
     [Fact]
