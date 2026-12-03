@@ -11,10 +11,11 @@ Hệ thống bao gồm 3 dịch vụ nghiệp vụ độc lập, 1 cổng API Ga
 - **Payment Service** thu cước chuyến bằng tiền mặt, SePay API v2 Sandbox hoặc SePay Payment Gateway Sandbox. Dịch vụ cũng có API quản lý hồ sơ hoàn tiền và bút toán.
 - **SharedKernel**: Thư viện hạt nhân dùng chung định nghĩa lỗi tập trung (`ErrorCode`, `ErrorType`, `AppException`).
 
-Thành viên mới vui lòng xem các tài liệu hướng dẫn và báo cáo trong thư mục `docs/`:
+Các tài liệu dùng khi cài đặt và demo RideLite nằm trong [thư mục docs](docs/README.md).
+
 - [Hướng dẫn cài đặt và cấu hình chi tiết](docs/HUONG_DAN_CAI_DAT.md): Chuẩn bị môi trường, cơ sở dữ liệu và chạy toàn bộ dịch vụ.
 - [Sơ đồ kiến trúc và vòng đời chuyến](docs/KIEN_TRUC_VA_VONG_DOI_CHUYEN.md)
-- [Báo cáo đối chiếu yêu cầu kiến trúc phần mềm](docs/BAO_CAO_DOI_CHIEU_YEU_CAU.md): Các yêu cầu backend đã đạt và chưa đạt theo đề bài PDF.
+- [Kịch bản demo đặt xe, thu tiền và thanh toán lại](docs/KICH_BAN_DAT_XE_VA_THANH_TOAN.md)
 - [Đặc tả yêu cầu môn học (PDF)](docs/RideLite-KienTrucPhanMem.pdf): Tài liệu gốc môn Kiến trúc Phần mềm (SGU).
 
 ---
@@ -41,8 +42,10 @@ ride-lite/
 │   └── RideLite_Backend.postman_collection.json        # Collection tổng hợp qua Gateway
 ├── docs/                                               # Thư mục chứa toàn bộ văn bản và tài liệu dự án
 │   ├── README.md                                       # Danh mục và tóm tắt tài liệu
-│   ├── BAO_CAO_DOI_CHIEU_YEU_CAU.md                   # Báo cáo đối chiếu yêu cầu kiến trúc & mã nguồn
+│   ├── API-PRESERVE-PATH.md                            # Bảng định tuyến qua Gateway
 │   ├── HUONG_DAN_CAI_DAT.md                            # Hướng dẫn cài đặt & cấu hình chi tiết
+│   ├── KICH_BAN_DAT_XE_VA_THANH_TOAN.md                # Demo qua Postman
+│   ├── KIEN_TRUC_VA_VONG_DOI_CHUYEN.md                 # Kiến trúc và trạng thái chuyến
 │   └── RideLite-KienTrucPhanMem.pdf                   # Đề tài môn học Kiến trúc Phần mềm (SGU)
 └── README.md                                           # Giới thiệu tổng quan dự án
 ```
@@ -63,8 +66,8 @@ ride-lite/
 Hệ thống đã được đóng gói container hóa toàn bộ bằng Dockerfile đa tầng và cấu hình sẵn Docker Compose.
 
 ```bash
-# 1. Chuẩn bị biến môi trường
-python3 scripts/sync-env.py
+# 1. Từ thư mục gốc, tạo .env cho lần cài đầu
+test -f .env || cp .env.example .env
 
 # Điền mật khẩu PostgreSQL, RabbitMQ, mật khẩu riêng của ba service và cấu hình Keycloak trong .env
 
@@ -338,7 +341,7 @@ Chạy bộ unit test và integration test với SQLite in-memory.
 
 ```bash
 cd backend
-dotnet test RideLite.slnx
+dotnet test --solution RideLite.slnx
 ```
 
 ---

@@ -25,11 +25,9 @@ ride-lite/
 │   │       ├── Trip/                                   # Dịch vụ Quản lý chuyến đi & Rider (Port 5001)
 │   │       ├── MatchingPricing/                        # Dịch vụ Ghép tài xế & Định giá cước (Port 5002)
 │   │       └── Payment/                                # Dịch vụ Thanh toán, Hoàn tiền, Sổ cái (Port 5003)
-│   ├── tests/                                          # 9 dự án Unit & Integration tests (241 test cases)
-│   ├── RideLite_Backend.postman_collection.json        # Postman collection HỢP NHẤT toàn bộ backend (Gateway, Trip, Matching, Payment)
-│   ├── Trip_Service.postman_collection.json            # Postman collection test API Trip
-│   ├── Matching_Pricing_Service.postman_collection.json# Postman collection test API Matching & Pricing
-│   └── Payment_Service.postman_collection.json         # Postman collection test API Payment
+│   └── tests/                                          # Unit test và integration test
+├── postman/
+│   └── RideLite_Backend.postman_collection.json        # Collection demo qua Gateway
 ├── docs/                                               # Tài liệu kỹ thuật dự án
 └── README.md                                           # Giới thiệu tổng quan
 ```
@@ -65,13 +63,13 @@ ride-lite/
 Cách nhanh nhất để chạy toàn bộ hệ thống (PostgreSQL PostGIS, Mailpit SMTP, 3 Microservices và API Gateway) mà không cần cài đặt .NET SDK hay PostgreSQL trên máy host là sử dụng Docker Compose.
 
 ### Bước 1: Chuẩn bị tệp cấu hình môi trường
-Tại thư mục gốc `ride-lite/`:
-```bash
-python3 scripts/sync-env.py
-```
-Điền `POSTGRES_PASSWORD`, `TRIP_DB_PASSWORD`, `MATCHING_DB_PASSWORD` và `PAYMENT_DB_PASSWORD` trong `.env`. Mỗi tài khoản dùng một mật khẩu riêng. Cổng PostgreSQL ánh xạ từ Compose chỉ lắng nghe trên `127.0.0.1`.
+Từ thư mục gốc `ride-lite/`, tạo `.env` cho lần cài đầu.
 
-Chạy lại `python3 scripts/sync-env.py` khi mẫu có thêm biến. Script bổ sung khóa thiếu từ `.env.example` và giữ nguyên các giá trị, nhận xét cùng khóa riêng đang có trong `.env`.
+```bash
+test -f .env || cp .env.example .env
+```
+
+Docker Compose đọc `.env` khi khởi chạy. Điền mật khẩu RabbitMQ (`RABBITMQ_PASSWORD`) và mật khẩu riêng cho từng tài khoản PostgreSQL (`POSTGRES_PASSWORD`, `TRIP_DB_PASSWORD`, `MATCHING_DB_PASSWORD`, `PAYMENT_DB_PASSWORD`). Khi cập nhật mã nguồn, so sánh `.env.example` với `.env` và bổ sung thủ công các biến mới cần dùng.
 
 Điền mật khẩu quản trị Keycloak và ba client secret trong `.env` trước lần khởi động đầu tiên. [Cấu hình JWT cho API Gateway](#cấu-hình-jwt-cho-api-gateway)
 
@@ -350,44 +348,19 @@ Khi chạy ở môi trường `Development`, từng microservice cung cấp tài
 Gọi `GET /api/payment-methods` ở cổng Gateway `5000` kèm Bearer. Sau khi xác thực, Gateway bỏ prefix `/api` và chuyển thành `GET /payment-methods` tới Payment Service ở cổng `5003`. [Bảng route của Gateway](API-PRESERVE-PATH.md)
 
 ### 6.3. Kiểm thử API bằng Postman Collection
-Dự án đã đính kèm sẵn các bộ sưu tập Postman hoàn chỉnh ngay trong thư mục `backend/`:
 
-1. **`RideLite_Backend.postman_collection.json` (Khuyên dùng)**:
-   - Bộ sưu tập **HỢP NHẤT** toàn bộ 4 dịch vụ với biến `baseUrl` mặc định trỏ vào API Gateway (`http://localhost:5000`).
-   - Phân chia thành 4 thư mục rõ ràng:
-     - `00. API Gateway & Health Checks`: Kiểm tra Gateway và định tuyến health của 3 microservice.
-     - `01. Trip Service`: Quản lý Rider và chu trình trạng thái chuyến đi.
-     - `02. Matching & Pricing Service`: Quản lý Driver, GPS PostGIS, Gán cuốc và Chiến lược định giá.
-     - `03. Payment Service`: Cổng thanh toán, phương thức, thanh toán, hoàn tiền và sổ cái kế toán.
-2. **Các collection riêng lẻ**:
-   - `Trip_Service.postman_collection.json`: Kiểm thử riêng biệt Trip Service (`http://localhost:5001`).
-   - `Matching_Pricing_Service.postman_collection.json`: Kiểm thử riêng biệt Matching & Pricing Service (`http://localhost:5002`).
-   - `Payment_Service.postman_collection.json`: Kiểm thử riêng biệt Payment Service (`http://localhost:5003`).
-
-**Cách sử dụng:**
-1. Mở Postman -> Chọn **Import** -> Kéo thả tệp `RideLite_Backend.postman_collection.json` (hoặc các collection riêng lẻ) vào Postman.
-2. Với collection hợp nhất, `baseUrl` mặc định là `http://localhost:5000` (API Gateway). Điền access token vào biến `accessToken` trong Postman.
-3. Tiến hành gọi thử các request theo thứ tự, các biến (`riderId`, `tripId`, `driverId`, `paymentId`...) sẽ được script tự động lưu lại để dùng cho các request tiếp theo.
+1. Trong Postman, chọn **Import** và mở [collection RideLite Backend](../postman/RideLite_Backend.postman_collection.json).
+2. Đặt `baseUrl` theo địa chỉ Gateway (mặc định `http://localhost:5000`) và điền token của tài khoản đang dùng vào `accessToken`. Gọi **Danh tính tài khoản hiện tại** để kiểm tra vai trò.
+3. Mở thư mục tương ứng để thử Gateway, Trip, Matching & Pricing hoặc Payment. Khi demo xuyên suốt các dịch vụ, dùng [kịch bản đặt xe và thanh toán](KICH_BAN_DAT_XE_VA_THANH_TOAN.md).
 
 ---
 
 ## 7. Chạy kiểm thử tự động (Testing)
 
-Dự án sở hữu **499 bài kiểm thử tự động** bao gồm cả Unit Tests (Domain, Application) và Integration Tests (Controllers, Repositories). Các bài kiểm thử tích hợp sử dụng cơ chế SQLite In-Memory, do đó **không phụ thuộc vào PostgreSQL**.
-
-Từ thư mục `backend/`, chạy:
+Từ thư mục `backend/`, chạy toàn bộ unit test và integration test của solution.
 
 ```bash
-dotnet test RideLite.slnx
-```
-
-Kết quả mong đợi:
-```text
-Test run summary: Passed!
-  total: 241
-  failed: 0
-  succeeded: 241
-  skipped: 0
+dotnet test --solution RideLite.slnx
 ```
 
 ---
@@ -426,6 +399,6 @@ Nếu một trong các cổng `5000`, `5001`, `5002`, `5003` bị chiếm dụng
 - [ ] Đã chạy `dotnet tool restore` thành công.
 - [ ] Đã chạy `dotnet ef database update` cho cả 3 microservice.
 - [ ] `dotnet build RideLite.slnx` thành công (`0 Error(s)`).
-- [ ] `dotnet test RideLite.slnx` vượt qua 241/241 bài kiểm thử.
+- [ ] `dotnet test --solution RideLite.slnx` chạy thành công.
 - [ ] Khởi động thành công 4 terminal (Gateway: 5000, Trip: 5001, MatchingPricing: 5002, Payment: 5003).
 - [ ] Gọi thử `health` endpoint của cả 4 ứng dụng trả về HTTP 200 OK.

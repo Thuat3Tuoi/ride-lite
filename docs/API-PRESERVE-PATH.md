@@ -105,7 +105,7 @@ Nguồn cấu hình routing và các cluster. [ApiGateway/appsettings.json](../b
 | Docker | `docker-compose.yml` |
 | Integration test | `TripsControllerTests.cs`, `RidersControllerTests.cs`, `TripApiFactory.cs`, `PricingControllerTests.cs`, `DriversControllerTests.cs`, `AssignmentsControllerTests.cs`, `PaymentsControllerTests.cs`, `PaymentMethodsControllerTests.cs`, `RefundsControllerTests.cs`, `SePayIpnControllerTests.cs` |
 | Postman | `postman/RideLite_Backend.postman_collection.json` |
-| Tài liệu | `README.md`, `docs/HUONG_DAN_CAI_DAT.md`, `docs/BAO_CAO_DOI_CHIEU_YEU_CAU.md`, `docs/API-PRESERVE-PATH.md` |
+| Tài liệu | `README.md`, `docs/HUONG_DAN_CAI_DAT.md`, `docs/API-PRESERVE-PATH.md` |
 
 Repo hiện có Gateway, ba service ASP.NET Core và Docker Compose. Phần rà soát HTTP client tìm thấy Payment gọi Trip để đọc cước và cập nhật trạng thái thanh toán. Frontend, Feign, Spring Security, Kubernetes và Ingress nằm ngoài source hiện có.
 
@@ -113,4 +113,4 @@ Repo hiện có Gateway, ba service ASP.NET Core và Docker Compose. Phần rà 
 
 - Bộ test SQLite của Trip chuyển cách lưu `CreatedAt` trong fixture để kiểm tra được truy vấn sắp xếp theo thời gian.
 - Khi triển khai, phát hành Gateway và ba service cùng đợt. Dùng `/health` cho probe gọi thẳng service và `/api/health` cho probe gọi Gateway. Nếu form cũ chưa gửi sang SePay, lấy lại form qua Gateway kèm Bearer. Với giao dịch đã gửi, URL chuyển hướng cũ có thể trả `401` và client có thể tra cứu qua `GET /api/payments/{id}` kèm Bearer.
-- Truy vấn tài xế gần với dữ liệu `geography` có giá trị trả HTTP 500 ở cả Gateway và service trực tiếp vì Npgsql đang đọc trường này dưới dạng `string`. Truy vấn rỗng trả 200, và log xác nhận cả hai trường hợp đều đến đúng path MatchingPricing. [DriverRepository.cs](../backend/src/Services/MatchingPricing/MatchingPricing.Infrastructure/Data/Repositories/DriverRepository.cs)
+- Với PostgreSQL, MatchingPricing lọc tài xế khả dụng theo bán kính bằng `ST_DWithin`, rồi sắp theo khoảng cách và ID trước khi giới hạn số kết quả. [DriverRepository.cs](../backend/src/Services/MatchingPricing/MatchingPricing.Infrastructure/Data/Repositories/DriverRepository.cs)
