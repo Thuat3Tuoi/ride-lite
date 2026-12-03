@@ -13,6 +13,7 @@ Hệ thống bao gồm 3 dịch vụ nghiệp vụ độc lập, 1 cổng API Ga
 
 Thành viên mới vui lòng xem các tài liệu hướng dẫn và báo cáo trong thư mục `docs/`:
 - [Hướng dẫn cài đặt và cấu hình chi tiết](docs/HUONG_DAN_CAI_DAT.md): Chuẩn bị môi trường, cơ sở dữ liệu và chạy toàn bộ dịch vụ.
+- [Sơ đồ kiến trúc và vòng đời chuyến](docs/KIEN_TRUC_VA_VONG_DOI_CHUYEN.md)
 - [Báo cáo đối chiếu yêu cầu kiến trúc phần mềm](docs/BAO_CAO_DOI_CHIEU_YEU_CAU.md): Các yêu cầu backend đã đạt và chưa đạt theo đề bài PDF.
 - [Đặc tả yêu cầu môn học (PDF)](docs/RideLite-KienTrucPhanMem.pdf): Tài liệu gốc môn Kiến trúc Phần mềm (SGU).
 

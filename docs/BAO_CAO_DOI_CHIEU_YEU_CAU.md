@@ -1,5 +1,15 @@
 # Báo cáo đối chiếu RideLite với yêu cầu Kiến trúc phần mềm
 
+## Kết quả cập nhật ngày 03/12/2026
+
+| Yêu cầu | Kết quả |
+|---|---|
+| §6.2 · Open/Closed | **Đạt.** Mỗi lớp chiến lược khai báo mã giá, quy tắc theo số tài xế và cách tính. MatchingPricing tự đăng ký các lớp trong Application. Trip lưu và xác nhận mã do MatchingPricing trả về. [Factory](../backend/src/Services/MatchingPricing/MatchingPricing.Application/Features/Pricing/Factory/PricingStrategyFactory.cs) |
+| §9.2 · Retry khi báo giá và bắt đầu ghép tài xế | **Đạt.** HTTP `400` dừng sau một lần gọi. HTTP `503` được thử lại có backoff và jitter, tối đa ba lần gọi trên cùng thao tác. [HTTP client của Trip](../backend/src/Services/Trip/Trip.Infrastructure/Services/Pricing/MatchingPricingClient.cs) |
+| §3.1, §4 · Sơ đồ của bản triển khai | **Đạt.** Có sơ đồ kiến trúc và lưu đồ từ đặt xe đến thanh toán, gồm các nhánh hủy, hết tài xế và thử lại. [Xem hai sơ đồ](KIEN_TRUC_VA_VONG_DOI_CHUYEN.md) |
+
+## Kết quả tại lần đối chiếu trước
+
 **Kết luận ngày 02/12/2026. RideLite đạt luồng backend cốt lõi của đề.** Đã chạy qua Gateway từ lúc Rider đặt xe, Driver nhận chuyến đến khi Payment xác nhận thu tiền mặt, ghi sổ và Trip tự đóng chuyến. Trip cũng lưu được yêu cầu khi Matching dừng. Nếu đánh giá toàn bộ mô hình trong PDF, phần giao diện Rider/Driver và sơ đồ dành riêng cho bản triển khai vẫn còn thiếu. Phạm vi hoàn tiền online có giới hạn theo phương thức. [Đề bài gốc](RideLite-KienTrucPhanMem.pdf)
 
 Mã nguồn được đối chiếu đã được ghi nhận đến commit `5c82f7b`, bao gồm API `GET /api/assignments/me` để tài xế xem lời mời còn hạn. [Controller lời mời](../backend/src/Services/MatchingPricing/MatchingPricing.Presentation/Controllers/AssignmentsController.cs) · [Truy vấn lời mời](../backend/src/Services/MatchingPricing/MatchingPricing.Application/Features/Assignment/Queries/GetActiveDriverOffers/)
