@@ -90,6 +90,12 @@ public static class PaymentErrors
     public static readonly ErrorCode RefundVoidNotEligible = new(
         2019, "SePay card void confirmation requires a fully collected card payment and a full reversal.", ErrorType.Conflict);
 
+    public static readonly ErrorCode RefundReceiptMismatch = new(
+        2020, "The settlement receipt does not match the online refund.", ErrorType.Conflict);
+
+    public static readonly ErrorCode RefundReceiptAlreadyUsed = new(
+        2021, "This settlement receipt has already been used for a refund.", ErrorType.Conflict);
+
     // LedgerEntry (2050 - 2059)
     public static readonly ErrorCode LedgerEntryNotFound = new(
         2050,

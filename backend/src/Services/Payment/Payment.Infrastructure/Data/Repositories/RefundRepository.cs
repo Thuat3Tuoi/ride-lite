@@ -129,9 +129,23 @@ public sealed class RefundRepository : IRefundRepository
             ?? throw new AppException(PaymentErrors.LedgerEntryNotFound);
 
         var receipt = refund.ProviderRefundId;
-        var settled = await _context.TrySaveSettlementAsync(refund, LedgerEntry.CreateRefundEntry(refund, collection),
-            current => current.Status == RefundStatus.Succeeded && current.ProviderRefundId == receipt,
-            cancellationToken);
+        var source = refund.ConfirmationSource;
+        bool settled;
+        try
+        {
+            settled = await _context.TrySaveSettlementAsync(refund, LedgerEntry.CreateRefundEntry(refund, collection),
+                current => current.Status == RefundStatus.Succeeded && current.ProviderRefundId == receipt
+                    && current.ConfirmationSource == source, cancellationToken);
+        }
+        catch (DbUpdateException) when (source == RefundConfirmationSource.OperatorSettlementReceipt)
+        {
+            if (await _context.Refunds.AnyAsync(row => row.Id != refund.Id && row.ConfirmationSource == source
+                    && row.ProviderRefundId == receipt, cancellationToken))
+            {
+                throw new AppException(PaymentErrors.RefundReceiptAlreadyUsed);
+            }
+            throw;
+        }
         if (!settled)
         {
             throw new AppException(PaymentErrors.InvalidRefundState);

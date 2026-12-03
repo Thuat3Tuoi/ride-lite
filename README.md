@@ -247,7 +247,18 @@ Operator tạo hồ sơ qua `POST /api/refunds` và chuyển sang `Processing` q
 
 - **Tiền mặt**. Sau khi giao lại tiền, operator gọi `POST /api/refunds/{id}/complete` với mã biên nhận trong trường `providerRefundId`. Payment lưu mã, danh tính operator và nguồn `OperatorCashReceipt`.
 - **Thẻ SePay Sandbox**. Operator thực hiện void toàn bộ giao dịch đã thu trước khi quyết toán qua SePay, rồi gọi `POST /api/refunds/{id}/confirm-sepay-void`. Payment tra cứu SePay, đối chiếu đơn, giao dịch gốc, mã giao dịch đảo và số tiền. Khi có giao dịch đảo được duyệt, Payment lưu mã trả về và nguồn `SePayCardVoid`. Nếu SePay chưa xác nhận, API trả `409` và giữ hồ sơ ở `Processing`. [API void thẻ SePay](https://developer.sepay.vn/vi/cong-thanh-toan/API/giao-dich/huy-giao-dich) · [API chi tiết đơn](https://developer.sepay.vn/vi/cong-thanh-toan/API/don-hang/chi-tiet-don-hang)
-- **VietQR, NAPAS và thẻ sau quyết toán**. Hồ sơ online chờ đối soát theo quy trình của nhà cung cấp. Endpoint xác nhận tiền mặt trả `409` khi được gọi cho một hồ sơ online.
+- **Hoàn online theo chứng từ**. Sau khi ngân hàng hoặc đơn vị xử lý đã hoàn tiền và operator đã đối chiếu chứng từ ghi nợ với khoản hoàn, gọi `POST /api/refunds/{id}/confirm-settlement-receipt`. Body gồm số hóa đơn thu gốc, số tiền hoàn, tiền tệ và mã tham chiếu riêng của giao dịch hoàn. Ví dụ dưới đây minh họa hoàn một phần bằng VND.
+
+```json
+{
+  "invoiceNumber": "RID-example",
+  "amount": 25000,
+  "currency": "VND",
+  "receiptReference": "BANK-DEBIT-341"
+}
+```
+
+Payment lưu mã chứng từ, danh tính operator và nguồn `OperatorSettlementReceipt`. Một chứng từ dùng cho một hồ sơ. Gửi lại đúng chứng từ cho cùng hồ sơ trả kết quả đã lưu. Luồng áp dụng cho VietQR, NAPAS và thẻ khi có chứng từ hoàn riêng. Xác nhận này ghi nhận khoản tiền đã hoàn bên ngoài. Để xác minh giao dịch void do chính SePay thực hiện, dùng `confirm-sepay-void` ở trên.
 
 Khi xác nhận thành công, Payment lưu trạng thái và bút toán trong cùng một transaction. Bút toán hoàn đảo cặp tài khoản của bút toán thu gốc theo số tiền đã hoàn. Với database có sẵn, áp dụng migration `RecordSePayReconciliation` theo mục 5.
 

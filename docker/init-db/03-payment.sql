@@ -546,3 +546,13 @@ INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('20261202083317_AddRideEventDelivery', '10.0.14');
 
 COMMIT;
+
+START TRANSACTION;
+
+CREATE UNIQUE INDEX "IX_refunds_ProviderRefundId" ON refunds ("ProviderRefundId")
+WHERE "ConfirmationSource" = 'OperatorSettlementReceipt';
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261203102419_UniqueSettlementReceipt', '10.0.14');
+
+COMMIT;

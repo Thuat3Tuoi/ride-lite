@@ -256,6 +256,10 @@ namespace Payment.Infrastructure.Data.Migrations
 
                     b.HasIndex("PaymentId");
 
+                    b.HasIndex("ProviderRefundId")
+                        .IsUnique()
+                        .HasFilter("\"ConfirmationSource\" = 'OperatorSettlementReceipt'");
+
                     b.ToTable("refunds", (string)null);
                 });
 

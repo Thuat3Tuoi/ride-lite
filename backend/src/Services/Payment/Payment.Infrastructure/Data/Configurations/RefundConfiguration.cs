@@ -52,6 +52,9 @@ public sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
             .IsRequired();
 
         builder.HasIndex(r => r.PaymentId);
+        builder.HasIndex(r => r.ProviderRefundId)
+            .IsUnique()
+            .HasFilter("\"ConfirmationSource\" = 'OperatorSettlementReceipt'");
 
         builder.HasIndex(r => r.IdempotencyKey)
             .IsUnique();

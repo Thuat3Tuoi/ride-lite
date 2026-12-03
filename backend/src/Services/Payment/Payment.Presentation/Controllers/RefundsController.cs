@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Payment.Application.Abstractions.Messaging;
 using Payment.Application.Features.Refund.Commands.CompleteRefund;
 using Payment.Application.Features.Refund.Commands.ConfirmSePayVoid;
+using Payment.Application.Features.Refund.Commands.ConfirmSettlementReceipt;
 using Payment.Application.Features.Refund.Commands.CreateRefund;
 using Payment.Application.Features.Refund.Commands.ProcessRefund;
 using Payment.Application.Features.Refund.Queries.GetRefundById;
@@ -160,6 +161,24 @@ public sealed class RefundsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await handler.HandleAsync(new ConfirmSePayVoidCommand(id, User.FindFirstValue("sub")), cancellationToken);
+        return Ok(ToCompletionResponse(result));
+    }
+
+    [HttpPost("{id:long:min(1)}/confirm-settlement-receipt")]
+    [ProducesResponseType(typeof(CompleteRefundResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<CompleteRefundResponse>> ConfirmSettlementReceipt(
+        long id, [FromBody] ConfirmSettlementReceiptRequest request,
+        [FromServices] ICommandHandler<ConfirmSettlementReceiptCommand, CompleteRefundResult> handler,
+        CancellationToken cancellationToken)
+    {
+        if (User.FindFirstValue("sub") is not { Length: > 0 } subject)
+        {
+            return Forbid();
+        }
+        var result = await handler.HandleAsync(new ConfirmSettlementReceiptCommand(id, request.InvoiceNumber,
+            request.Amount, request.Currency, request.ReceiptReference, subject), cancellationToken);
         return Ok(ToCompletionResponse(result));
     }
 

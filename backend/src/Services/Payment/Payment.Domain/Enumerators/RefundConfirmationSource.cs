@@ -3,5 +3,6 @@ namespace Payment.Domain.Enumerators;
 public enum RefundConfirmationSource
 {
     OperatorCashReceipt,
-    SePayCardVoid
+    SePayCardVoid,
+    OperatorSettlementReceipt
 }

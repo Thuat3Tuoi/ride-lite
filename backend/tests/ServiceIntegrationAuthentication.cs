@@ -45,7 +45,7 @@ internal sealed class ServiceIntegrationAuthentication(
         {
             [RideLiteAccess.Rider, var id] => [new("role", RideLiteAccess.Rider), new("rider_id", id)],
             [RideLiteAccess.Driver, var id] => [new("role", RideLiteAccess.Driver), new("driver_id", id)],
-            _ => [new("role", RideLiteAccess.Operator), new("role", RideLiteAccess.TripService),
+            _ => [new("sub", "integration-operator"), new("role", RideLiteAccess.Operator), new("role", RideLiteAccess.TripService),
                 new("role", RideLiteAccess.MatchingService), new("role", RideLiteAccess.PaymentService)]
         };
         var identity = new ClaimsIdentity(claims, TestScheme, "sub", "role");
