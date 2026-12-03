@@ -223,7 +223,7 @@ services:
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
-      - --enable-feature=exemplar-storage
+      - --enable-feature=exemplar-storage,created-timestamp-zero-ingestion
     ports:
       - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     volumes:
